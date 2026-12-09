@@ -26,8 +26,8 @@ foreach ($file in $files) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         foreach ($p in $patterns) {
             if ($lines[$i] -match $p.Regex) {
-                # Allow documented policy mentions in docs/ and SECURITY.md for Network APIs
-                if ($p.Name -eq "Network API (C#)" -and ($file.Extension -eq ".md")) { continue }
+                # Allow documented policy mentions in docs/ and security-audit.ps1 for Network APIs
+                if ($p.Name -eq "Network API (C#)" -and ($file.Extension -eq ".md" -or $file.Name -eq "security-audit.ps1")) { continue }
                 Write-Warning "$($p.Name) in $($file.FullName):$($i + 1) -> $($lines[$i].Trim())"
                 $findings++
             }

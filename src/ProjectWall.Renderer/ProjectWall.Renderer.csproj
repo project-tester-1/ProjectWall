@@ -5,6 +5,7 @@
     <AssemblyName>ProjectWall.Renderer</AssemblyName>
     <RootNamespace>ProjectWall.Renderer</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />

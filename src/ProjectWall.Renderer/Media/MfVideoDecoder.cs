@@ -6,6 +6,7 @@ namespace ProjectWall.Renderer.Media;
 
 internal sealed class MfVideoDecoder : IMediaDecoder
 {
+    private static readonly Guid MfReadwriteEnableHardwareTransforms = new("a634a91c-822b-41b9-a494-4de4643612b0");
     private readonly IMFSourceReader _reader;
     private bool _disposed;
 
@@ -20,7 +21,7 @@ internal sealed class MfVideoDecoder : IMediaDecoder
 
         using var attrs = MediaFactory.MFCreateAttributes(2);
         attrs.Set(SourceReaderAttributeKeys.EnableVideoProcessing, true);
-        attrs.Set(SourceReaderAttributeKeys.ReadwriteEnableHardwareTransforms, true);
+        attrs.Set(MfReadwriteEnableHardwareTransforms, 1u);
 
         _reader = MediaFactory.MFCreateSourceReaderFromURL(filePath, attrs);
 
@@ -35,7 +36,7 @@ internal sealed class MfVideoDecoder : IMediaDecoder
         Height = (int)h;
 
         var fps = 30.0;
-        if (MediaFactory.MFGetAttributeRatio(actualType, MediaTypeAttributeKeys.FrameRate, out var num, out var den) && den > 0)
+        if (MediaFactory.MFGetAttributeRatio(actualType, MediaTypeAttributeKeys.FrameRate, out var num, out var den).Success && den > 0)
             fps = (double)num / den;
 
         FrameDuration = TimeSpan.FromSeconds(1.0 / Math.Clamp(fps, 1.0, 120.0));

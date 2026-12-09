@@ -10,15 +10,27 @@ internal sealed partial class DesktopHostWindow : Form
     private const uint SmtoNormal = 0x0000;
     private const uint SwpNoActivate = 0x0010;
 
+    private readonly uint _taskbarCreatedMsg;
+    private Rectangle _lastTargetBounds;
     private IntPtr _workerWHandle;
 
     public DesktopHostWindow(Rectangle targetBounds)
     {
+        _taskbarCreatedMsg = RegisterWindowMessage("TaskbarCreated");
+        _lastTargetBounds = targetBounds;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.Black;
         Bounds = targetBounds;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (_taskbarCreatedMsg != 0 && m.Msg == _taskbarCreatedMsg)
+            AttachToDesktop(_lastTargetBounds);
+
+        base.WndProc(ref m);
     }
 
     protected override CreateParams CreateParams
@@ -35,6 +47,7 @@ internal sealed partial class DesktopHostWindow : Form
 
     public bool AttachToDesktop(Rectangle targetBounds)
     {
+        _lastTargetBounds = targetBounds;
         _workerWHandle = ResolveWorkerW();
         if (_workerWHandle == IntPtr.Zero)
             return false;
@@ -107,17 +120,20 @@ internal sealed partial class DesktopHostWindow : Form
         public int Y;
     }
 
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint RegisterWindowMessage(string lpString);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr FindWindow(string lpClassName, string? lpWindowName);
 
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string? lpszWindow);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
     private static partial IntPtr SendMessageTimeout(
         IntPtr hWnd,
         uint msg,

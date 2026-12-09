@@ -2,5 +2,6 @@
   <PropertyGroup>
     <AssemblyName>ProjectWall.Core</AssemblyName>
     <RootNamespace>ProjectWall.Core</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 </Project>
