@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>ProjectWall.UI</AssemblyName>
+    <RootNamespace>ProjectWall.UI</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ProjectWall.Core\ProjectWall.Core.csproj" />
+  </ItemGroup>
+</Project>

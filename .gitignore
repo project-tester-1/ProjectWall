@@ -1,0 +1,40 @@
+# Build outputs
+bin/
+obj/
+out/
+publish/
+artifacts/
+
+# IDE & Editor
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.idea/
+
+# Local runtime & user data (never commit)
+data/
+library/
+quarantine/
+thumbnails/
+fallback/
+logs/
+*.log
+*.dmp
+*.mdmp
+*.quarantine
+portable.flag
+
+# Secrets & environment
+.env
+.env.*
+*.pfx
+*.snk
+*.key
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
