@@ -61,6 +61,15 @@ public class ImporterAndSettingsTests : IDisposable
         Assert.True(File.Exists(result.Entry.StoredPath));
         Assert.Single(store.Entries);
 
+        var dup = WallpaperImporter.ImportFile(
+            srcFile,
+            paths,
+            store,
+            _ => new MalwareScanResult(AvScanOutcome.Clean, "Clean"),
+            folderName: "AnimePack");
+        Assert.False(dup.Success);
+        Assert.True(dup.IsDuplicate);
+
         store.RemoveFolder("AnimePack");
         Assert.Empty(store.Entries);
     }

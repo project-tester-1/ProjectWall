@@ -1,9 +1,15 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using ProjectWall.Core;
 using ProjectWall.Core.Ipc;
@@ -19,16 +25,30 @@ public partial class MainWindow : Window
         NameAsc,
         NameDesc,
         DateNewest,
-        DateOldest,
         SizeLargest,
-        SizeSmallest
+        Type
+    }
+
+    private enum MediaTypeFilter
+    {
+        All,
+        Images,
+        Videos
     }
 
     private readonly AppPaths _paths;
     private readonly LibraryStore _libraryStore;
+    private readonly HashSet<string> _selectedIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _dashboardTimer;
     private AppSettings _settings;
     private string? _currentFolder;
+    private string _searchQuery = string.Empty;
     private SortMode _sortMode = SortMode.NameAsc;
+    private MediaTypeFilter _mediaFilter = MediaTypeFilter.All;
+    private bool _isListView;
+    private bool _isImporting;
+    private bool _isStartingRenderer;
+    private string? _lastSelectedId;
 
     public MainWindow()
     {
@@ -39,20 +59,123 @@ public partial class MainWindow : Window
         _settings = AppSettings.Load(_paths);
 
         MonitorModeCombo.ItemsSource = Enum.GetValues<MultiMonitorMode>();
+        FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
+        FitModeCombo.SelectedItem = _settings.FitMode;
+        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos" };
+        MediaFilterCombo.SelectedIndex = 0;
+
         SortModeCombo.ItemsSource = new[]
         {
             "Name (A–Z)",
             "Name (Z–A)",
-            "Date (Newest)",
-            "Date (Oldest)",
-            "Size (Largest)",
-            "Size (Smallest)"
+            "Date Added",
+            "Size",
+            "Type"
         };
         SortModeCombo.SelectedIndex = 0;
+        PopulateDisplayTargets(1);
+        UpdateViewToggleButtons();
 
         BindSettingsToUi();
         RefreshLibraryList();
-        Loaded += async (_, _) => await EnsureRendererRunningOnStartupAsync();
+
+        _dashboardTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _dashboardTimer.Tick += async (_, _) => await RefreshSystemDashboardAsync();
+
+        Loaded += (_, _) => _ = EnsureRendererRunningOnStartupAsync();
+    }
+
+    private async void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (!_settings.HasAskedClosePreference)
+        {
+            var choice = MessageBox.Show(
+                this,
+                "Would you like to keep ProjectWall running in the system tray when closing this window?\n\n" +
+                "• Yes: Keep running in system tray (UI closes to 0 MB)\n" +
+                "• No: Close ProjectWall completely\n" +
+                "• Cancel: Stay open",
+                "Close ProjectWall",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+
+            if (choice == MessageBoxResult.Cancel)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _settings.HasAskedClosePreference = true;
+            _settings.CloseToTrayOnExit = choice == MessageBoxResult.Yes;
+            _settings.Save(_paths);
+        }
+
+        if (!_settings.CloseToTrayOnExit)
+        {
+            await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.Shutdown));
+        }
+    }
+
+    private void OnNavChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+
+        LibraryView.Visibility = NavLibrary.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        CollectionsView.Visibility = NavCollections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+        if (NavSettings.IsChecked == true)
+        {
+            _dashboardTimer.Start();
+            _ = RefreshSystemDashboardAsync();
+        }
+        else
+        {
+            _dashboardTimer.Stop();
+        }
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            OnImportFilesClick(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            NavLibrary.IsChecked = true;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (_selectedIds.Count > 0)
+            {
+                _selectedIds.Clear();
+                RefreshLibraryList();
+                e.Handled = true;
+            }
+            else if (!string.IsNullOrEmpty(SearchBox.Text))
+            {
+                SearchBox.Text = string.Empty;
+                e.Handled = true;
+            }
+            else if (_currentFolder is not null)
+            {
+                _currentFolder = null;
+                RefreshLibraryList();
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.F5)
+        {
+            RefreshLibraryList();
+            _ = RefreshStatusOnlyAsync();
+            e.Handled = true;
+        }
     }
 
     private async Task EnsureRendererRunningOnStartupAsync()
@@ -62,6 +185,32 @@ public partial class MainWindow : Window
             await StartRendererAndWaitAsync();
         else
             UpdateRendererStatusUi(resp);
+
+        await RefreshDisplayTargetsAsync();
+    }
+
+    private async Task RefreshStatusOnlyAsync()
+    {
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetStatus));
+        UpdateRendererStatusUi(resp);
+    }
+
+    private async Task RefreshDisplayTargetsAsync()
+    {
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetMonitorCount));
+        if (resp.Ok && int.TryParse(resp.Message, out var count) && count > 0)
+            PopulateDisplayTargets(count);
+    }
+
+    private void PopulateDisplayTargets(int count)
+    {
+        var prevIndex = DisplayTargetCombo.SelectedIndex;
+        var items = new List<string> { "All displays" };
+        for (var i = 1; i <= count; i++)
+            items.Add($"Display {i}");
+
+        DisplayTargetCombo.ItemsSource = items;
+        DisplayTargetCombo.SelectedIndex = prevIndex >= 0 && prevIndex < items.Count ? prevIndex : 0;
     }
 
     private async Task StartRendererAndWaitAsync()
@@ -69,35 +218,215 @@ public partial class MainWindow : Window
         var rendererExe = FindCompanionExe("ProjectWall.Renderer", "ProjectWall.Renderer.exe");
         if (rendererExe is null)
         {
-            StatusSubtitle.Text = "RENDERER // EXECUTABLE NOT FOUND";
+            StatusSubtitle.Text = "Renderer missing";
+            DashRendererStateBadge.Text = "Error";
             FooterMessageText.Text = "ProjectWall.Renderer.exe not found. Build both projects first.";
             return;
         }
 
-        StatusSubtitle.Text = "RENDERER // STARTING...";
+        _isStartingRenderer = true;
+        StatusSubtitle.Text = "Starting...";
+        DashRendererStateBadge.Text = "Starting";
+        StartRendererBtn.IsEnabled = false;
+        DashStartBtn.IsEnabled = false;
         Process.Start(new ProcessStartInfo { FileName = rendererExe, UseShellExecute = false });
 
-        for (var attempt = 0; attempt < 12; attempt++)
+        try
         {
-            await Task.Delay(350);
-            var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetStatus));
-            if (resp.Ok)
+            for (var attempt = 0; attempt < 16; attempt++)
             {
-                UpdateRendererStatusUi(resp);
-                return;
+                await Task.Delay(350);
+                var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetStatus));
+                if (resp.Ok)
+                {
+                    UpdateRendererStatusUi(resp);
+                    await RefreshDisplayTargetsAsync();
+                    await RefreshSystemDashboardAsync();
+                    return;
+                }
+            }
+
+            UpdateRendererStatusUi(new IpcResponse(false, "Offline"));
+        }
+        finally
+        {
+            _isStartingRenderer = false;
+        }
+    }
+
+    private async void OnStopRendererClick(object sender, RoutedEventArgs e)
+    {
+        DashStopBtn.IsEnabled = false;
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.Shutdown));
+        if (!resp.Ok)
+        {
+            foreach (var proc in Process.GetProcessesByName("ProjectWall.Renderer"))
+            {
+                try { proc.Kill(); } catch { }
+            }
+        }
+        await Task.Delay(250);
+        await RefreshStatusOnlyAsync();
+        await RefreshSystemDashboardAsync();
+        FooterMessageText.Text = "Renderer stopped.";
+    }
+
+    private async void OnRefreshDashboardClick(object sender, RoutedEventArgs e) => await RefreshSystemDashboardAsync();
+
+    private void OnOpenLogsFolderClick(object sender, RoutedEventArgs e)
+    {
+        _paths.EnsureDirectoriesExist();
+        Process.Start(new ProcessStartInfo { FileName = _paths.LogsDir, UseShellExecute = true });
+    }
+
+    private async Task RefreshSystemDashboardAsync()
+    {
+        var isProcessRunning = Process.GetProcessesByName("ProjectWall.Renderer").Length > 0;
+        var diagResp = isProcessRunning
+            ? await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetDiagnostics))
+            : new IpcResponse(false, "Stopped");
+
+        if (_isStartingRenderer)
+        {
+            DashRendererStateBadge.Text = "Starting";
+            DashRendererStateBadge.Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xB8, 0x70));
+        }
+        else if (!isProcessRunning)
+        {
+            DashRendererStateBadge.Text = "Stopped";
+            DashRendererStateBadge.Foreground = (Brush)FindResource("SecondaryTextBrush");
+            DashActiveWallpaperText.Text = "Active wallpaper: None";
+            DashRendererPerfText.Text = "Memory: — • FPS cap: — • Physics: —";
+            DashRendererErrorText.Text = "Last error: None";
+            DashStartBtn.IsEnabled = true;
+            DashStopBtn.IsEnabled = false;
+            DashPauseBtn.IsEnabled = false;
+        }
+        else if (!diagResp.Ok)
+        {
+            DashRendererStateBadge.Text = "Unresponsive";
+            DashRendererStateBadge.Foreground = (Brush)FindResource("DangerTextBrush");
+            DashStartBtn.IsEnabled = false;
+            DashStopBtn.IsEnabled = true;
+            DashPauseBtn.IsEnabled = false;
+        }
+        else
+        {
+            var diag = JsonSerializer.Deserialize<RendererDiagnostics>(diagResp.Message);
+            if (diag is not null)
+            {
+                DashRendererStateBadge.Text = diag.State;
+                DashRendererStateBadge.Foreground = diag.State switch
+                {
+                    "Error" => (Brush)FindResource("DangerTextBrush"),
+                    "Paused" => new SolidColorBrush(Color.FromRgb(0xE0, 0xB8, 0x70)),
+                    _ => new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B))
+                };
+                DashActiveWallpaperText.Text = $"Active wallpaper: {diag.ActiveWallpaper}";
+                DashRendererPerfText.Text = $"Memory: {diag.WorkingSetMb:0.0} MB • FPS cap: {diag.FpsCap} • Physics: {(diag.PhysicsEnabled ? "On" : "Off")}";
+                DashRendererErrorText.Text = $"Last error: {diag.LastError}";
+                DashStartBtn.IsEnabled = false;
+                DashStopBtn.IsEnabled = true;
+                DashPauseBtn.IsEnabled = diag.State is "Running" or "Paused";
+                DashPauseBtn.Content = diag.State == "Paused" ? "Resume" : "Pause";
             }
         }
 
-        StatusSubtitle.Text = "RENDERER // NOT RESPONDING";
-        StartRendererBtn.IsEnabled = true;
+        _libraryStore.Load();
+        var entries = _libraryStore.Entries;
+        var withResolution = entries.Count(e => e.Width > 0 && e.Height > 0);
+        var quarantineCount = Directory.Exists(_paths.QuarantineDir)
+            ? Directory.GetFiles(_paths.QuarantineDir, "*.quarantine").Length
+            : 0;
+
+        DashValidatedCountText.Text = $"Validated in library: {entries.Count}";
+        DashRejectedCountText.Text = $"Quarantined / rejected: {quarantineCount}";
+        DashMetadataText.Text = $"Cached image dimensions: {withResolution}/{entries.Count}";
+
+        var cleanCount = entries.Count(e => e.ScanOutcome == AvScanOutcome.Clean);
+        var unscannedCount = entries.Count(e => e.ScanOutcome == AvScanOutcome.ScannerUnavailable);
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var defenderExists = File.Exists(Path.Combine(programFiles, "Windows Defender", "MpCmdRun.exe"));
+
+        DashDefenderStatusText.Text = defenderExists
+            ? "Defender scanner: Available (Windows Defender CLI)"
+            : "Defender scanner: Unavailable — imports are not antivirus-scanned";
+        DashScanBreakdownText.Text = $"Scan summary: {cleanCount} Clean • {unscannedCount} Unscanned • {quarantineCount} Quarantined";
+
+        var logPath = Path.Combine(_paths.LogsDir, "security.log");
+        if (File.Exists(logPath))
+        {
+            var recent = File.ReadLines(logPath).TakeLast(4).Reverse().ToList();
+            DashImportActivityText.Text = recent.Count > 0 ? string.Join(Environment.NewLine, recent) : "No recent import events.";
+            var warnings = File.ReadLines(logPath)
+                .Where(l => !l.Contains("outcome=Clean", StringComparison.Ordinal))
+                .TakeLast(4)
+                .Reverse()
+                .ToList();
+            DashSecurityWarningsText.Text = warnings.Count > 0 ? string.Join(Environment.NewLine, warnings) : "No security warnings recorded.";
+        }
+        else
+        {
+            DashImportActivityText.Text = "No recent import events.";
+            DashSecurityWarningsText.Text = "No security warnings recorded.";
+        }
+
+        var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
+        DashAppVersionText.Text = $"Version: {ver}";
+        DashStoragePathText.Text = $"Data folder: {_paths.DataRoot}";
+        DashLogsPathText.Text = $"Logs folder: {_paths.LogsDir}";
     }
 
     private void UpdateRendererStatusUi(IpcResponse resp)
     {
-        StatusSubtitle.Text = resp.Ok
-            ? $"100% OFFLINE // RENDERER: {resp.Message.ToUpperInvariant()}"
-            : "100% OFFLINE // RENDERER NOT RUNNING";
-        StartRendererBtn.IsEnabled = !resp.Ok;
+        if (resp.Ok)
+        {
+            var msg = resp.Message;
+            if (string.Equals(msg, "Static", StringComparison.OrdinalIgnoreCase))
+            {
+                StatusSubtitle.Text = "Running (static)";
+                RendererDot.Fill = new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B));
+                PauseToggleBtn.Content = "Static";
+                PauseToggleBtn.ToolTip = "No live playback active (static wallpaper)";
+                PauseToggleBtn.IsEnabled = false;
+            }
+            else if (string.Equals(msg, "Paused", StringComparison.OrdinalIgnoreCase))
+            {
+                StatusSubtitle.Text = "Paused";
+                RendererDot.Fill = new SolidColorBrush(Color.FromRgb(0xE0, 0xB8, 0x70));
+                PauseToggleBtn.Content = "Resume";
+                PauseToggleBtn.ToolTip = "Resume live wallpaper playback";
+                PauseToggleBtn.IsEnabled = true;
+            }
+            else if (string.Equals(msg, "SafeFallback", StringComparison.OrdinalIgnoreCase))
+            {
+                StatusSubtitle.Text = "Error (safe fallback)";
+                RendererDot.Fill = (Brush)FindResource("DangerTextBrush");
+                PauseToggleBtn.Content = "Pause";
+                PauseToggleBtn.IsEnabled = false;
+            }
+            else
+            {
+                StatusSubtitle.Text = "Running";
+                RendererDot.Fill = new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B));
+                PauseToggleBtn.Content = "Pause";
+                PauseToggleBtn.ToolTip = "Pause live wallpaper playback";
+                PauseToggleBtn.IsEnabled = true;
+            }
+            StartRendererBtn.IsEnabled = false;
+        }
+        else
+        {
+            var isRunning = Process.GetProcessesByName("ProjectWall.Renderer").Length > 0;
+            StatusSubtitle.Text = _isStartingRenderer ? "Starting..." : isRunning ? "Unresponsive" : "Stopped";
+            RendererDot.Fill = isRunning
+                ? (Brush)FindResource("DangerTextBrush")
+                : (Brush)FindResource("SecondaryTextBrush");
+            PauseToggleBtn.Content = "Pause";
+            PauseToggleBtn.ToolTip = isRunning ? "Renderer is unresponsive" : "Renderer is stopped";
+            PauseToggleBtn.IsEnabled = false;
+            StartRendererBtn.IsEnabled = !isRunning && !_isStartingRenderer;
+        }
     }
 
     private void BindSettingsToUi()
@@ -111,15 +440,31 @@ public partial class MainWindow : Window
         PhysicsEnabledBox.IsChecked = _settings.DesktopPhysicsEnabled;
         PauseOnBatteryBox.IsChecked = _settings.PauseOnBattery;
         StartWithWindowsBox.IsChecked = _settings.StartWithWindows;
+        CloseToTrayBox.IsChecked = _settings.CloseToTrayOnExit;
         MonitorModeCombo.SelectedItem = _settings.MonitorMode;
         PlaylistEnabledBox.IsChecked = _settings.PlaylistEnabled;
         PlaylistShuffleBox.IsChecked = _settings.PlaylistShuffle;
         PlaylistIntervalBox.Text = _settings.PlaylistIntervalMinutes.ToString();
-        WatchedFoldersList.ItemsSource = _settings.WatchedFolders.ToList();
+
+        RefreshWatchedFoldersUi();
 
         StorageModeText.Text = _paths.IsPortable
-            ? "Mode: Portable (./data/ — zero registry writes)"
-            : "Mode: Per-User (%LOCALAPPDATA%\\ProjectWall)";
+            ? "Storage mode: Portable (./data/ — zero registry writes)"
+            : "Storage mode: Per-user (%LOCALAPPDATA%\\ProjectWall)";
+    }
+
+    private void RefreshWatchedFoldersUi()
+    {
+        WatchedFoldersList.ItemsSource = _settings.WatchedFolders.ToList();
+        WatchedFoldersEmptyText.Visibility = _settings.WatchedFolders.Count == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        RemoveWatchFolderBtn.IsEnabled = WatchedFoldersList.SelectedItem is not null;
+    }
+
+    private void OnWatchedFolderSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveWatchFolderBtn.IsEnabled = WatchedFoldersList.SelectedItem is not null;
     }
 
     private void RefreshLibraryList()
@@ -127,64 +472,112 @@ public partial class MainWindow : Window
         _libraryStore.Load();
         var borderBrush = (Brush)FindResource("BorderBrush");
         var accentBrush = (Brush)FindResource("AccentBrush");
+        var cardBrush = (Brush)FindResource("CardBrush");
+        var hoverBrush = (Brush)FindResource("HoverBrush");
+        var query = _searchQuery.Trim();
+
+        List<LibraryCardView> cards;
 
         if (_currentFolder is not null)
         {
             BackToRootBtn.Visibility = Visibility.Visible;
-            LibraryHeaderLabel.Text = $"FOLDER // {_currentFolder.ToUpperInvariant()}";
+            LibraryTitleText.Text = $"Media Library  ›  {_currentFolder}";
 
             var items = _libraryStore.Entries
                 .Where(e => string.Equals(e.FolderName, _currentFolder, StringComparison.OrdinalIgnoreCase))
-                .Select(e => CreateFileCard(e, borderBrush));
+                .Where(MatchesFilter)
+                .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, hoverBrush));
 
-            LibraryItemsControl.ItemsSource = SortCards(items).ToList();
-            return;
+            cards = SortCards(items).ToList();
+        }
+        else
+        {
+            BackToRootBtn.Visibility = Visibility.Collapsed;
+            LibraryTitleText.Text = "Media Library";
+
+            var folderCards = _mediaFilter == MediaTypeFilter.All
+                ? _libraryStore.Entries
+                    .Where(e => !string.IsNullOrWhiteSpace(e.FolderName))
+                    .GroupBy(e => e.FolderName!, StringComparer.OrdinalIgnoreCase)
+                    .Where(g => string.IsNullOrEmpty(query) || g.Key.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .Select(g =>
+                    {
+                        var totalSize = g.Sum(ResolveSizeBytes);
+                        var latest = g.Max(x => x.ImportedAtUtc);
+                        var isSelected = _selectedIds.Contains($"folder:{g.Key}");
+                        return new LibraryCardView(
+                            IsFolder: true,
+                            Id: $"folder:{g.Key}",
+                            DisplayName: g.Key,
+                            StoredPath: string.Empty,
+                            IsVideo: false,
+                            FileSizeBytes: totalSize,
+                            ImportedAtUtc: latest,
+                            TypeAndResolution: $"Collection • {g.Count()} item(s)",
+                            SizeText: FormatBytes(totalSize),
+                            ValidationText: "Verified",
+                            SizeAndValidation: $"{FormatBytes(totalSize)} • Verified",
+                            ScanTooltip: "Imported folder collection",
+                            PrimaryActionText: "Open",
+                            PlaceholderLabel: $"Folder ({g.Count()})",
+                            PreviewMenuVisibility: Visibility.Collapsed,
+                            CardBorderBrush: isSelected ? accentBrush : borderBrush,
+                            CardBackground: isSelected ? hoverBrush : cardBrush,
+                            Thumbnail: null);
+                    })
+                : [];
+
+            var looseCards = _libraryStore.Entries
+                .Where(e => string.IsNullOrWhiteSpace(e.FolderName))
+                .Where(MatchesFilter)
+                .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, hoverBrush));
+
+            cards = SortCards(folderCards).Concat(SortCards(looseCards)).ToList();
         }
 
-        BackToRootBtn.Visibility = Visibility.Collapsed;
-        LibraryHeaderLabel.Text = "DROP LOCAL IMAGES OR VIDEOS HERE // VALIDATED & DEFENDER-SCANNED LOCALLY";
+        LibraryGridControl.ItemsSource = _isListView ? null : cards;
+        LibraryListControl.ItemsSource = _isListView ? cards : null;
+        LibraryGridControl.Visibility = _isListView ? Visibility.Collapsed : Visibility.Visible;
+        LibraryListControl.Visibility = _isListView ? Visibility.Visible : Visibility.Collapsed;
 
-        var folderCards = _libraryStore.Entries
-            .Where(e => !string.IsNullOrWhiteSpace(e.FolderName))
-            .GroupBy(e => e.FolderName!, StringComparer.OrdinalIgnoreCase)
-            .Select(g =>
-            {
-                var totalSize = g.Sum(x => ResolveSizeBytes(x));
-                var latest = g.Max(x => x.ImportedAtUtc);
-                return new LibraryCardView(
-                    IsFolder: true,
-                    Id: g.Key,
-                    DisplayName: g.Key,
-                    StoredPath: string.Empty,
-                    IsVideo: false,
-                    FileSizeBytes: totalSize,
-                    ImportedAtUtc: latest,
-                    BadgeText: $"FOLDER • {g.Count()} ITEM(S) • {FormatBytes(totalSize)}",
-                    PrimaryActionText: "OPEN FOLDER",
-                    PlaceholderLabel: $"FOLDER // {g.Count()}",
-                    CardBorderBrush: accentBrush,
-                    Thumbnail: null);
-            });
-
-        var looseCards = _libraryStore.Entries
-            .Where(e => string.IsNullOrWhiteSpace(e.FolderName))
-            .Select(e => CreateFileCard(e, borderBrush));
-
-        LibraryItemsControl.ItemsSource = SortCards(folderCards)
-            .Concat(SortCards(looseCards))
-            .ToList();
+        UpdateEmptyState(cards.Count == 0, query);
+        UpdateSelectionBar();
     }
 
-    private LibraryCardView CreateFileCard(LibraryEntry e, Brush borderBrush)
+    private bool MatchesFilter(LibraryEntry e) => _mediaFilter switch
+    {
+        MediaTypeFilter.Images => !e.IsVideo,
+        MediaTypeFilter.Videos => e.IsVideo,
+        _ => true
+    };
+
+    private LibraryCardView CreateFileCard(
+        LibraryEntry e,
+        Brush borderBrush,
+        Brush accentBrush,
+        Brush cardBrush,
+        Brush hoverBrush)
     {
         var sizeBytes = ResolveSizeBytes(e);
-        var kind = e.IsVideo ? "VIDEO" : "IMAGE";
-        var scan = e.ScanOutcome switch
+        var sizeText = FormatBytes(sizeBytes);
+        var kind = e.IsVideo ? "Video" : "Image";
+        var resText = e.Width > 0 && e.Height > 0
+            ? $"{e.Width} × {e.Height}"
+            : (File.Exists(e.StoredPath) ? FormatLazyDimensions(e.StoredPath, e.IsVideo) : "Local");
+
+        var (scanLabel, scanTip) = e.ScanOutcome switch
         {
-            AvScanOutcome.Clean => "CLEAN",
-            AvScanOutcome.ThreatQuarantined => "QUARANTINED",
-            _ => "UNSCANNED"
+            AvScanOutcome.Clean => ("Clean", "Scanned locally with Windows Defender (no threats detected)."),
+            AvScanOutcome.ThreatQuarantined => ("Quarantined", "Blocked and quarantined by local antivirus."),
+            _ => ("Unscanned", "Local antivirus scanner was unavailable; file was not scanned.")
         };
+
+        var isSelected = _selectedIds.Contains(e.Id);
+        var thumb = e.IsVideo
+            ? VideoThumbnailHelper.GetOrCreateThumbnail(e.StoredPath, _paths.ThumbnailsDir, e.Id)
+            : LoadThumbnail(e.StoredPath, false);
 
         return new LibraryCardView(
             IsFolder: false,
@@ -194,22 +587,81 @@ public partial class MainWindow : Window
             IsVideo: e.IsVideo,
             FileSizeBytes: sizeBytes,
             ImportedAtUtc: e.ImportedAtUtc,
-            BadgeText: $"{kind} • {scan} • {FormatBytes(sizeBytes)}",
-            PrimaryActionText: "APPLY",
-            PlaceholderLabel: e.IsVideo ? "VIDEO // HW DECODE" : string.Empty,
-            CardBorderBrush: borderBrush,
-            Thumbnail: LoadThumbnail(e.StoredPath, e.IsVideo));
+            TypeAndResolution: $"{kind} • {resText}",
+            SizeText: sizeText,
+            ValidationText: scanLabel,
+            SizeAndValidation: $"{sizeText} • {scanLabel}",
+            ScanTooltip: scanTip,
+            PrimaryActionText: "Set as Wallpaper",
+            PlaceholderLabel: thumb is null && e.IsVideo ? "Video" : string.Empty,
+            PreviewMenuVisibility: Visibility.Visible,
+            CardBorderBrush: isSelected ? accentBrush : borderBrush,
+            CardBackground: isSelected ? hoverBrush : cardBrush,
+            Thumbnail: thumb);
+    }
+
+    private static string FormatLazyDimensions(string path, bool isVideo)
+    {
+        var (w, h) = isVideo
+            ? VideoThumbnailHelper.TryGetVideoDimensions(path)
+            : WallpaperImporter.TryReadImageDimensions(path);
+        return w > 0 && h > 0 ? $"{w} × {h}" : "Local";
+    }
+
+    private void UpdateEmptyState(bool isEmpty, string query)
+    {
+        LibraryEmptyState.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
+        if (!isEmpty)
+            return;
+
+        if (!string.IsNullOrEmpty(query))
+        {
+            EmptyStateTitle.Text = "No matching media";
+            EmptyStateBody.Text = $"No items match \"{query}\". Clear your search or filter to see more.";
+        }
+        else if (_currentFolder is not null)
+        {
+            EmptyStateTitle.Text = "Collection is empty";
+            EmptyStateBody.Text = "Add media into this collection or return to the main library.";
+        }
+        else
+        {
+            EmptyStateTitle.Text = "No media in library";
+            EmptyStateBody.Text = "Add local images or videos, or drop a folder here to scan and organize them offline.";
+        }
+    }
+
+    private void UpdateSelectionBar()
+    {
+        if (_selectedIds.Count > 1)
+        {
+            MultiSelectBar.Visibility = Visibility.Visible;
+            SelectionCountText.Text = $"{_selectedIds.Count} item(s) selected";
+        }
+        else
+        {
+            MultiSelectBar.Visibility = Visibility.Collapsed;
+        }
     }
 
     private IEnumerable<LibraryCardView> SortCards(IEnumerable<LibraryCardView> cards) => _sortMode switch
     {
-        SortMode.NameDesc => cards.OrderByDescending(c => c.DisplayName, StringComparer.OrdinalIgnoreCase),
+        SortMode.NameDesc => cards.OrderByDescending(c => c.DisplayName, NaturalStringComparer.Instance),
         SortMode.DateNewest => cards.OrderByDescending(c => c.ImportedAtUtc),
-        SortMode.DateOldest => cards.OrderBy(c => c.ImportedAtUtc),
         SortMode.SizeLargest => cards.OrderByDescending(c => c.FileSizeBytes),
-        SortMode.SizeSmallest => cards.OrderBy(c => c.FileSizeBytes),
-        _ => cards.OrderBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase)
+        SortMode.Type => cards.OrderBy(c => c.IsFolder ? 0 : c.IsVideo ? 2 : 1).ThenBy(c => c.DisplayName, NaturalStringComparer.Instance),
+        _ => cards.OrderBy(c => c.DisplayName, NaturalStringComparer.Instance)
     };
+
+    private sealed class NaturalStringComparer : IComparer<string>
+    {
+        public static readonly NaturalStringComparer Instance = new();
+
+        public int Compare(string? x, string? y) => StrCmpLogicalW(x ?? string.Empty, y ?? string.Empty);
+
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+        private static extern int StrCmpLogicalW(string psz1, string psz2);
+    }
 
     private static long ResolveSizeBytes(LibraryEntry entry)
     {
@@ -243,7 +695,7 @@ public partial class MainWindow : Window
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.DecodePixelWidth = 280;
+            bmp.DecodePixelWidth = 240;
             bmp.UriSource = new Uri(storedPath, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();
@@ -255,32 +707,178 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not LibraryCardView card)
+            return;
+
+        if (e.ClickCount == 2)
+        {
+            if (card.IsFolder)
+            {
+                _currentFolder = card.DisplayName;
+                _selectedIds.Clear();
+                RefreshLibraryList();
+            }
+            else
+            {
+                OpenPreview(card);
+            }
+            return;
+        }
+
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            if (!_selectedIds.Remove(card.Id))
+                _selectedIds.Add(card.Id);
+            _lastSelectedId = card.Id;
+        }
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && _lastSelectedId is not null)
+        {
+            var currentList = (_isListView ? LibraryListControl.ItemsSource : LibraryGridControl.ItemsSource) as IList<LibraryCardView>;
+            if (currentList is not null)
+            {
+                var idxA = currentList.ToList().FindIndex(c => c.Id == _lastSelectedId);
+                var idxB = currentList.ToList().FindIndex(c => c.Id == card.Id);
+                if (idxA >= 0 && idxB >= 0)
+                {
+                    var min = Math.Min(idxA, idxB);
+                    var max = Math.Max(idxA, idxB);
+                    for (var i = min; i <= max; i++)
+                        _selectedIds.Add(currentList[i].Id);
+                }
+            }
+        }
+        else
+        {
+            _selectedIds.Clear();
+            _selectedIds.Add(card.Id);
+            _lastSelectedId = card.Id;
+        }
+
+        RefreshLibraryList();
+    }
+
+    private void OnCardMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not LibraryCardView card)
+            return;
+
+        if (!_selectedIds.Contains(card.Id))
+        {
+            _selectedIds.Clear();
+            _selectedIds.Add(card.Id);
+            _lastSelectedId = card.Id;
+            RefreshLibraryList();
+        }
+    }
+
+    private void OpenPreview(LibraryCardView card)
+    {
+        var preview = new PreviewWindow(
+            card.DisplayName,
+            card.StoredPath,
+            card.IsVideo,
+            $"{card.TypeAndResolution} • {card.SizeAndValidation}",
+            () => _ = ApplyCardAsync(card))
+        {
+            Owner = this
+        };
+        preview.ShowDialog();
+    }
+
+    private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
+    {
+        _searchQuery = SearchBox.Text ?? string.Empty;
+        SearchPlaceholder.Visibility = string.IsNullOrEmpty(_searchQuery) ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded)
+            RefreshLibraryList();
+    }
+
+    private void OnDismissFeedbackClick(object sender, RoutedEventArgs e)
+    {
+        ImportFeedbackBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _mediaFilter = MediaFilterCombo.SelectedIndex switch
+        {
+            1 => MediaTypeFilter.Images,
+            2 => MediaTypeFilter.Videos,
+            _ => MediaTypeFilter.All
+        };
+        if (IsLoaded)
+            RefreshLibraryList();
+    }
+
     private void OnSortModeChanged(object sender, SelectionChangedEventArgs e)
     {
         _sortMode = SortModeCombo.SelectedIndex switch
         {
             1 => SortMode.NameDesc,
             2 => SortMode.DateNewest,
-            3 => SortMode.DateOldest,
-            4 => SortMode.SizeLargest,
-            5 => SortMode.SizeSmallest,
+            3 => SortMode.SizeLargest,
+            4 => SortMode.Type,
             _ => SortMode.NameAsc
         };
-
         if (IsLoaded)
             RefreshLibraryList();
+    }
+
+    private async void OnFitModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || FitModeCombo.SelectedItem is not WallpaperFitMode mode)
+            return;
+
+        _settings.FitMode = mode;
+        _settings.Save(_paths);
+        var reloadResp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
+        if (!reloadResp.Ok)
+        {
+            FooterMessageText.Text = $"Scaling saved locally ({mode}); renderer offline.";
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.ActiveWallpaperPath) && File.Exists(_settings.ActiveWallpaperPath))
+        {
+            var targetMonitor = DisplayTargetCombo.SelectedIndex > 0 ? DisplayTargetCombo.SelectedIndex - 1 : -1;
+            var applyResp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyWallpaper, $"{targetMonitor}|{_settings.ActiveWallpaperPath}"));
+            FooterMessageText.Text = applyResp.Ok ? $"Scaling mode set to {mode}." : applyResp.Message;
+            return;
+        }
+
+        FooterMessageText.Text = $"Scaling mode set to {mode}.";
+    }
+
+    private void OnGridViewClick(object sender, RoutedEventArgs e)
+    {
+        _isListView = false;
+        UpdateViewToggleButtons();
+        RefreshLibraryList();
+    }
+
+    private void OnListViewClick(object sender, RoutedEventArgs e)
+    {
+        _isListView = true;
+        UpdateViewToggleButtons();
+        RefreshLibraryList();
+    }
+
+    private void UpdateViewToggleButtons()
+    {
+        GridViewBtn.IsEnabled = _isListView;
+        ListViewBtn.IsEnabled = !_isListView;
     }
 
     private void OnBackToRootClick(object sender, RoutedEventArgs e)
     {
         _currentFolder = null;
+        _selectedIds.Clear();
         RefreshLibraryList();
     }
 
-    private async void OnStartRendererClick(object sender, RoutedEventArgs e)
-    {
-        await StartRendererAndWaitAsync();
-    }
+    private async void OnStartRendererClick(object sender, RoutedEventArgs e) => await StartRendererAndWaitAsync();
 
     private static string? FindCompanionExe(string projectFolderName, string exeName)
     {
@@ -307,26 +905,26 @@ public partial class MainWindow : Window
     private async void OnTogglePauseClick(object sender, RoutedEventArgs e)
     {
         var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.TogglePause));
-        FooterMessageText.Text = resp.Message;
-        UpdateRendererStatusUi(await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetStatus)));
+        FooterMessageText.Text = resp.Ok ? $"Playback: {resp.Message}" : resp.Message;
+        await RefreshStatusOnlyAsync();
     }
 
-    private void OnImportFilesClick(object sender, RoutedEventArgs e)
+    private async void OnImportFilesClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Import Local Wallpapers",
+            Title = "Add Local Media",
             Multiselect = true,
             Filter = "Supported Media|*.mp4;*.m4v;*.mov;*.wmv;*.png;*.jpg;*.jpeg;*.bmp;*.webp"
         };
 
         if (dialog.ShowDialog() == true)
-            ImportPaths(dialog.FileNames, _currentFolder);
+            await ImportPathsAsync(dialog.FileNames, _currentFolder);
     }
 
-    private void OnImportFolderClick(object sender, RoutedEventArgs e)
+    private async void OnImportFolderClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Import Wallpapers From Local Folder" };
+        var dialog = new OpenFolderDialog { Title = "Add Local Folder" };
         if (dialog.ShowDialog() != true)
             return;
 
@@ -335,7 +933,7 @@ public partial class MainWindow : Window
             folderName = "Imported Folder";
 
         var files = Directory.EnumerateFiles(dialog.FolderName, "*.*", SearchOption.TopDirectoryOnly).ToArray();
-        ImportPaths(files, folderName);
+        await ImportPathsAsync(files, folderName);
     }
 
     private void OnWindowDragOver(object sender, DragEventArgs e)
@@ -344,7 +942,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void OnWindowDrop(object sender, DragEventArgs e)
+    private async void OnWindowDrop(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0)
             return;
@@ -355,8 +953,8 @@ public partial class MainWindow : Window
             if (Directory.Exists(path))
             {
                 var folderName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                var files = Directory.EnumerateFiles(path, "*.*", SearchOption.TopDirectoryOnly);
-                ImportPaths(files, folderName);
+                var files = Directory.EnumerateFiles(path, "*.*", SearchOption.TopDirectoryOnly).ToArray();
+                await ImportPathsAsync(files, folderName);
             }
             else
             {
@@ -365,64 +963,179 @@ public partial class MainWindow : Window
         }
 
         if (looseFiles.Count > 0)
-            ImportPaths(looseFiles, _currentFolder);
+            await ImportPathsAsync(looseFiles, _currentFolder);
     }
 
-    private void ImportPaths(IEnumerable<string> paths, string? folderName)
+    private async Task ImportPathsAsync(IEnumerable<string> paths, string? folderName)
     {
-        var imported = 0;
-        var lastMessage = string.Empty;
+        if (_isImporting)
+            return;
 
-        foreach (var path in paths)
+        var list = paths.Where(p => !Directory.Exists(p)).ToList();
+        if (list.Count == 0)
+            return;
+
+        _isImporting = true;
+        SetImportButtonsEnabled(false);
+        ImportLoadingText.Text = $"Scanning and importing {list.Count} local file(s)...";
+        ImportLoadingBar.Visibility = Visibility.Visible;
+
+        try
         {
-            if (Directory.Exists(path))
-                continue;
+            var (imported, duplicates, invalid, lastError) = await Task.Run(() =>
+            {
+                var ok = 0;
+                var dup = 0;
+                var bad = 0;
+                var err = string.Empty;
+                foreach (var path in list)
+                {
+                    var result = WallpaperImporter.ImportFile(path, _paths, _libraryStore, folderName: folderName);
+                    if (result.Success)
+                        ok++;
+                    else if (result.IsDuplicate)
+                        dup++;
+                    else
+                    {
+                        bad++;
+                        err = result.Message;
+                    }
+                }
+                return (ok, dup, bad, err);
+            });
 
-            var result = WallpaperImporter.ImportFile(path, _paths, _libraryStore, folderName: folderName);
-            lastMessage = result.Message;
-            if (result.Success)
-                imported++;
+            RefreshLibraryList();
+
+            var parts = new List<string>();
+            if (imported > 0) parts.Add($"{imported} imported");
+            if (duplicates > 0) parts.Add($"{duplicates} duplicate(s) skipped");
+            if (invalid > 0) parts.Add($"{invalid} invalid/blocked ({lastError})");
+            var summary = parts.Count > 0 ? string.Join(" • ", parts) : "No files imported.";
+            FooterMessageText.Text = summary;
+
+            if (invalid > 0 || duplicates > 0)
+            {
+                ImportFeedbackText.Text = summary;
+                ImportFeedbackBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ImportFeedbackBanner.Visibility = Visibility.Collapsed;
+            }
         }
+        finally
+        {
+            ImportLoadingBar.Visibility = Visibility.Collapsed;
+            SetImportButtonsEnabled(true);
+            _isImporting = false;
+        }
+    }
 
-        RefreshLibraryList();
-        FooterMessageText.Text = imported > 0
-            ? $"Imported {imported} file(s). {lastMessage}"
-            : $"Import blocked/failed: {lastMessage}";
+    private void SetImportButtonsEnabled(bool enabled)
+    {
+        HeaderAddMediaBtn.IsEnabled = enabled;
+        ToolbarAddMediaBtn.IsEnabled = enabled;
+        ToolbarAddFolderBtn.IsEnabled = enabled;
     }
 
     private async void OnPrimaryCardActionClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.Tag is not LibraryCardView card)
-            return;
+        if ((sender as Button)?.Tag is LibraryCardView card)
+            await ApplyCardAsync(card);
+    }
 
+    private async void OnContextPrimaryClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.Tag is LibraryCardView card)
+            await ApplyCardAsync(card);
+    }
+
+    private void OnContextPreviewClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.Tag is LibraryCardView { IsFolder: false } card)
+            OpenPreview(card);
+    }
+
+    private void OnContextRemoveClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.Tag is LibraryCardView card)
+            ConfirmAndRemoveCard(card);
+    }
+
+    private async Task ApplyCardAsync(LibraryCardView card)
+    {
         if (card.IsFolder)
         {
             _currentFolder = card.DisplayName;
+            _selectedIds.Clear();
             RefreshLibraryList();
             return;
         }
 
-        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyWallpaper, card.StoredPath));
+        var targetMonitor = DisplayTargetCombo.SelectedIndex > 0 ? DisplayTargetCombo.SelectedIndex - 1 : -1;
+        var payload = $"{targetMonitor}|{card.StoredPath}";
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyWallpaper, payload));
         FooterMessageText.Text = resp.Ok ? $"Applied: {card.DisplayName}" : resp.Message;
-        UpdateRendererStatusUi(await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetStatus)));
+        await RefreshStatusOnlyAsync();
     }
 
     private void OnRemoveCardClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.Tag is not LibraryCardView card)
+        if ((sender as Button)?.Tag is LibraryCardView card)
+            ConfirmAndRemoveCard(card);
+    }
+
+    private void ConfirmAndRemoveCard(LibraryCardView card)
+    {
+        var targetDesc = card.IsFolder
+            ? $"Remove collection \"{card.DisplayName}\" from your library?\n\nYour original files on disk will be preserved."
+            : $"Remove \"{card.DisplayName}\" from your library?\n\nYour original file on disk will be preserved.";
+
+        var confirm = MessageBox.Show(this, targetDesc, "Confirm Removal", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
             return;
 
         if (card.IsFolder)
-        {
             _libraryStore.RemoveFolder(card.DisplayName);
-            FooterMessageText.Text = $"Removed folder '{card.DisplayName}' from library (original files preserved).";
-        }
         else
-        {
             _libraryStore.Remove(card.Id);
-            FooterMessageText.Text = $"Removed '{card.DisplayName}' from library (original file preserved).";
+
+        _selectedIds.Remove(card.Id);
+        RefreshLibraryList();
+        FooterMessageText.Text = $"Removed \"{card.DisplayName}\" from library.";
+    }
+
+    private void OnRemoveSelectedClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedIds.Count == 0)
+            return;
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Remove {_selectedIds.Count} selected item(s) from your library?\n\nOriginal files on disk will be preserved.",
+            "Confirm Removal",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        foreach (var id in _selectedIds.ToList())
+        {
+            if (id.StartsWith("folder:", StringComparison.Ordinal))
+                _libraryStore.RemoveFolder(id["folder:".Length..]);
+            else
+                _libraryStore.Remove(id);
         }
 
+        _selectedIds.Clear();
+        RefreshLibraryList();
+        FooterMessageText.Text = "Removed selected items from library.";
+    }
+
+    private void OnClearSelectionClick(object sender, RoutedEventArgs e)
+    {
+        _selectedIds.Clear();
         RefreshLibraryList();
     }
 
@@ -436,9 +1149,11 @@ public partial class MainWindow : Window
         {
             _settings.WatchedFolders.Add(dialog.FolderName);
             _settings.Save(_paths);
-            WatchedFoldersList.ItemsSource = _settings.WatchedFolders.ToList();
-            await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
-            FooterMessageText.Text = "Watched folder added and synced.";
+            RefreshWatchedFoldersUi();
+            var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
+            FooterMessageText.Text = resp.Ok
+                ? "Watched folder added and synced."
+                : "Watched folder saved locally (renderer offline).";
         }
     }
 
@@ -447,34 +1162,97 @@ public partial class MainWindow : Window
         if (WatchedFoldersList.SelectedItem is not string selected)
             return;
 
+        var confirm = MessageBox.Show(
+            this,
+            $"Stop watching \"{selected}\"?\n\nExisting wallpapers in your library will remain.",
+            "Stop Watching Folder",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
         _settings.WatchedFolders.Remove(selected);
         _settings.Save(_paths);
-        WatchedFoldersList.ItemsSource = _settings.WatchedFolders.ToList();
-        await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
-        FooterMessageText.Text = "Watched folder removed.";
+        RefreshWatchedFoldersUi();
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
+        FooterMessageText.Text = resp.Ok
+            ? "Stopped watching folder."
+            : "Watched folder removed locally (renderer offline).";
+    }
+
+    private async void OnResetDefaultsClick(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            "Reset performance, watchdog, and playback settings to their defaults?",
+            "Reset Settings",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        var activeWallpaper = _settings.ActiveWallpaperPath;
+        var watched = _settings.WatchedFolders;
+        _settings = new AppSettings
+        {
+            ActiveWallpaperPath = activeWallpaper,
+            WatchedFolders = watched
+        };
+        _settings.Save(_paths);
+        BindSettingsToUi();
+
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
+        FooterMessageText.Text = resp.Ok ? "Defaults restored and applied." : "Defaults restored locally.";
     }
 
     private async void OnSaveSettingsClick(object sender, RoutedEventArgs e)
     {
-        if (int.TryParse(FpsCapBox.Text, out var fps)) _settings.FpsCap = Math.Clamp(fps, 5, 120);
-        if (int.TryParse(RamLimitBox.Text, out var ram)) _settings.WatchdogRamLimitMb = Math.Clamp(ram, 100, 4096);
-        if (double.TryParse(CpuPauseBox.Text, out var cp)) _settings.CpuPausePercent = Math.Clamp(cp, 20, 99);
-        if (double.TryParse(CpuResumeBox.Text, out var cr)) _settings.CpuResumePercent = Math.Clamp(cr, 10, _settings.CpuPausePercent - 5);
-        if (double.TryParse(GpuPauseBox.Text, out var gp)) _settings.GpuPausePercent = Math.Clamp(gp, 20, 99);
-        if (double.TryParse(GpuResumeBox.Text, out var gr)) _settings.GpuResumePercent = Math.Clamp(gr, 10, _settings.GpuPausePercent - 5);
-        if (int.TryParse(PlaylistIntervalBox.Text, out var interval)) _settings.PlaylistIntervalMinutes = Math.Clamp(interval, 1, 1440);
+        if (!int.TryParse(FpsCapBox.Text, out var fps) ||
+            !int.TryParse(RamLimitBox.Text, out var ram) ||
+            !double.TryParse(CpuPauseBox.Text, out var cp) ||
+            !double.TryParse(CpuResumeBox.Text, out var cr) ||
+            !double.TryParse(GpuPauseBox.Text, out var gp) ||
+            !double.TryParse(GpuResumeBox.Text, out var gr) ||
+            !int.TryParse(PlaylistIntervalBox.Text, out var interval))
+        {
+            FooterMessageText.Text = "Invalid numeric value in settings. Please enter whole/decimal numbers.";
+            return;
+        }
+
+        _settings.FpsCap = Math.Clamp(fps, 5, 120);
+        _settings.WatchdogRamLimitMb = Math.Clamp(ram, 100, 4096);
+        _settings.CpuPausePercent = Math.Clamp(cp, 20, 99);
+        _settings.CpuResumePercent = Math.Clamp(cr, 10, _settings.CpuPausePercent - 5);
+        _settings.GpuPausePercent = Math.Clamp(gp, 20, 99);
+        _settings.GpuResumePercent = Math.Clamp(gr, 10, _settings.GpuPausePercent - 5);
+        _settings.PlaylistIntervalMinutes = Math.Clamp(interval, 1, 1440);
 
         _settings.DesktopPhysicsEnabled = PhysicsEnabledBox.IsChecked == true;
         _settings.PauseOnBattery = PauseOnBatteryBox.IsChecked == true;
         _settings.StartWithWindows = StartWithWindowsBox.IsChecked == true;
+        _settings.CloseToTrayOnExit = CloseToTrayBox.IsChecked == true;
+        _settings.HasAskedClosePreference = true;
         _settings.PlaylistEnabled = PlaylistEnabledBox.IsChecked == true;
         _settings.PlaylistShuffle = PlaylistShuffleBox.IsChecked == true;
         if (MonitorModeCombo.SelectedItem is MultiMonitorMode mode)
             _settings.MonitorMode = mode;
 
-        _settings.Save(_paths);
-        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
-        FooterMessageText.Text = resp.Ok ? "Settings saved and applied to renderer." : "Settings saved locally (start renderer to apply live).";
+        SaveSettingsBtn.IsEnabled = false;
+        SavePlaylistBtn.IsEnabled = false;
+        try
+        {
+            _settings.Save(_paths);
+            BindSettingsToUi();
+            var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
+            FooterMessageText.Text = resp.Ok ? "Settings saved and applied to renderer." : "Settings saved locally (renderer offline).";
+        }
+        finally
+        {
+            SaveSettingsBtn.IsEnabled = true;
+            SavePlaylistBtn.IsEnabled = true;
+        }
     }
 
     private sealed record LibraryCardView(
@@ -485,9 +1263,15 @@ public partial class MainWindow : Window
         bool IsVideo,
         long FileSizeBytes,
         DateTimeOffset ImportedAtUtc,
-        string BadgeText,
+        string TypeAndResolution,
+        string SizeText,
+        string ValidationText,
+        string SizeAndValidation,
+        string ScanTooltip,
         string PrimaryActionText,
         string PlaceholderLabel,
+        Visibility PreviewMenuVisibility,
         Brush CardBorderBrush,
+        Brush CardBackground,
         BitmapImage? Thumbnail);
 }

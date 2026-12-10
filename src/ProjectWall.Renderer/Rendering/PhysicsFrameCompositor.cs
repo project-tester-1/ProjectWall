@@ -51,6 +51,15 @@ internal sealed class PhysicsFrameCompositor
         }
     }
 
+    public void Clear()
+    {
+        _baseBgra = [];
+        _compositeBgra = [];
+        _width = 0;
+        _height = 0;
+        _stride = 0;
+    }
+
     public DecodedFrame Compose(ReadOnlySpan<PhysicsParticle> particles)
     {
         if (_baseBgra.Length == 0)

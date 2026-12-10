@@ -30,6 +30,8 @@ internal sealed partial class ResourceWatchdog : IDisposable
         _timer.Start();
     }
 
+    public void Reset() => _evaluator.ResetRamStop();
+
     private void OnTick(object? sender, EventArgs e)
     {
         if (_disposed)
@@ -156,4 +158,22 @@ internal sealed partial class ResourceWatchdog : IDisposable
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetSystemTimes(out FILETIME lpIdleTime, out FILETIME lpKernelTime, out FILETIME lpUserTime);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetProcessWorkingSetSize(IntPtr hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize);
+
+    public static void TrimProcessMemory()
+    {
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        try
+        {
+            using var proc = Process.GetCurrentProcess();
+            SetProcessWorkingSetSize(proc.Handle, -1, -1);
+        }
+        catch
+        {
+        }
+    }
 }

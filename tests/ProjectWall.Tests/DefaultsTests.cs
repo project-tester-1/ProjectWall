@@ -9,7 +9,7 @@ public class DefaultsTests
     public void Stage0DefaultsMatchSpecification()
     {
         Assert.Equal(30, AppDefaults.FpsCap);
-        Assert.Equal(300, AppDefaults.WatchdogRamLimitMb);
+        Assert.Equal(500, AppDefaults.WatchdogRamLimitMb);
         Assert.Equal(80, AppDefaults.CpuPauseThresholdPercent);
         Assert.Equal(65, AppDefaults.CpuResumeThresholdPercent);
         Assert.Equal(85, AppDefaults.GpuPauseThresholdPercent);

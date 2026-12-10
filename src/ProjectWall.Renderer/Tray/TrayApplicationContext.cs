@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using ProjectWall.Core;
 using ProjectWall.Core.Desktop;
 using ProjectWall.Core.Ipc;
@@ -41,9 +42,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly Stopwatch _frameClock = Stopwatch.StartNew();
     private readonly Random _playlistRng = new();
 
+    private int _targetOutputIndex = -1;
     private AppSettings _settings;
     private Rectangle _canvasBounds;
     private IMediaDecoder? _decoder;
+    private string? _lastRenderError;
     private long _lastFrameTicks;
     private int _playlistIndex;
     private bool _physicsEnabled;
@@ -76,19 +79,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _physicsWorld = new DesktopPhysicsWorld();
         _physicsCompositor = new PhysicsFrameCompositor();
-        _physicsCompositor.SetBaseCanvas(_canvasBounds.Width, _canvasBounds.Height);
+        if (_physicsEnabled)
+            _physicsCompositor.SetBaseCanvas(_canvasBounds.Width, _canvasBounds.Height);
 
         var primaryHost = _outputs[0].Host;
         _colliderTracker = new DesktopColliderTracker(primaryHost.Handle, _canvasBounds);
         _colliderTracker.CollidersUpdated += colliders => _physicsWorld.UpdateColliders(colliders);
         _colliderTracker.RefreshNow(force: true);
 
-        var openUiItem = new ToolStripMenuItem("Open Library & Settings...", null, (_, _) => LaunchSettingsUi());
+        var openUiItem = new ToolStripMenuItem("Open ProjectWall", null, (_, _) => LaunchSettingsUi());
         _pauseMenuItem = new ToolStripMenuItem("Pause", null, (_, _) => ToggleUserPause());
         _physicsMenuItem = new ToolStripMenuItem(_physicsEnabled ? "Desktop Physics: On" : "Desktop Physics: Off", null, (_, _) => TogglePhysics());
-        var openItem = new ToolStripMenuItem("Open Local Wallpaper...", null, (_, _) => PromptOpenWallpaper());
-        var testWatchdogItem = new ToolStripMenuItem("Simulate Watchdog Fallback", null, (_, _) => TriggerStaticFallback("Simulated watchdog RAM cap reached."));
-        var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitThread());
+        var openItem = new ToolStripMenuItem("Set Local Wallpaper...", null, (_, _) => PromptOpenWallpaper());
+        var testWatchdogItem = new ToolStripMenuItem("Test Watchdog Fallback", null, (_, _) => TriggerStaticFallback("Simulated watchdog RAM cap reached."));
+        var exitItem = new ToolStripMenuItem("Quit ProjectWall", null, (_, _) => ExitThread());
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(openUiItem);
@@ -136,6 +140,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _watchdog = new ResourceWatchdog(new WatchdogPolicy
         {
+            RamSoftWarningMb = (int)(_settings.WatchdogRamLimitMb * 0.8),
             RamHardLimitMb = _settings.WatchdogRamLimitMb,
             CpuPausePercent = _settings.CpuPausePercent,
             CpuResumePercent = _settings.CpuResumePercent,
@@ -160,6 +165,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         UpdatePlaybackState();
+        ResourceWatchdog.TrimProcessMemory();
     }
 
     private void RebuildOutputs(MultiMonitorMode mode)
@@ -183,7 +189,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     targets.Add(screen.Bounds);
                 break;
             default:
-                targets.Add(Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080));
+                foreach (var screen in Screen.AllScreens)
+                    targets.Add(screen.Bounds);
                 break;
         }
 
@@ -196,7 +203,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             var host = new DesktopHostWindow(rect);
             host.AttachToDesktop(rect);
-            var presenter = new D3D11Presenter(host.Handle, rect.Width, rect.Height);
+            var presenter = new D3D11Presenter(host.Handle, rect.Width, rect.Height)
+            {
+                FitMode = _settings.FitMode
+            };
             _outputs.Add((host, presenter));
         }
     }
@@ -205,8 +215,45 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (request.Command == IpcCommandType.GetStatus)
         {
-            var status = _safeModeStopped ? "SafeFallback" : _userPaused ? "Paused" : "Active";
+            var isLive = _decoder is { IsStatic: false } || _physicsEnabled;
+            var status = _safeModeStopped
+                ? "SafeFallback"
+                : !isLive
+                    ? "Static"
+                    : _userPaused
+                        ? "Paused"
+                        : "Playing";
             return new IpcResponse(true, status);
+        }
+
+        if (request.Command == IpcCommandType.GetMonitorCount)
+        {
+            return new IpcResponse(true, Math.Max(1, Screen.AllScreens.Length).ToString());
+        }
+
+        if (request.Command == IpcCommandType.GetDiagnostics)
+        {
+            using var proc = Process.GetCurrentProcess();
+            proc.Refresh();
+            var isLive = _decoder is { IsStatic: false } || _physicsEnabled;
+            var state = _safeModeStopped
+                ? "Error"
+                : !isLive
+                    ? "Running (Static)"
+                    : _userPaused
+                        ? "Paused"
+                        : "Running";
+            var activeName = string.IsNullOrWhiteSpace(_settings.ActiveWallpaperPath)
+                ? "None"
+                : Path.GetFileName(_settings.ActiveWallpaperPath);
+            var diag = new RendererDiagnostics(
+                state,
+                Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1),
+                activeName,
+                _lastRenderError ?? "None",
+                _settings.FpsCap,
+                _physicsEnabled);
+            return new IpcResponse(true, JsonSerializer.Serialize(diag));
         }
 
         var tcs = new TaskCompletionSource<IpcResponse>();
@@ -217,10 +264,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 switch (request.Command)
                 {
                     case IpcCommandType.ApplyWallpaper when !string.IsNullOrWhiteSpace(request.Payload):
-                        LoadWallpaper(request.Payload);
-                        tcs.SetResult(new IpcResponse(true, "Wallpaper applied."));
+                        var (monitorIdx, path) = ParseWallpaperPayload(request.Payload);
+                        var error = LoadWallpaper(path, monitorIdx);
+                        tcs.SetResult(error is null
+                            ? new IpcResponse(true, "Wallpaper applied.")
+                            : new IpcResponse(false, error));
                         break;
                     case IpcCommandType.TogglePause:
+                        if (_decoder is not { IsStatic: false } && !_physicsEnabled)
+                        {
+                            tcs.SetResult(new IpcResponse(true, "Static"));
+                            break;
+                        }
                         ToggleUserPause();
                         tcs.SetResult(new IpcResponse(true, _userPaused ? "Paused" : "Playing"));
                         break;
@@ -238,6 +293,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     case IpcCommandType.GetStatus:
                         var status = _safeModeStopped ? "SafeFallback" : _userPaused ? "Paused" : "Active";
                         tcs.SetResult(new IpcResponse(true, status));
+                        break;
+                    case IpcCommandType.Shutdown:
+                        tcs.SetResult(new IpcResponse(true, "Shutting down."));
+                        ExitThread();
                         break;
                     default:
                         tcs.SetResult(new IpcResponse(false, "Unknown command."));
@@ -264,6 +323,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         StartupManager.ApplyStartupSetting(_paths, _settings.StartWithWindows, Environment.ProcessPath ?? string.Empty);
         ConfigurePlaylistTimer();
 
+        foreach (var (_, presenter) in _outputs)
+            presenter.FitMode = _settings.FitMode;
+
         if (_settings.MonitorMode != previousMode)
         {
             RebuildOutputs(_settings.MonitorMode);
@@ -274,6 +336,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         UpdatePlaybackState();
+        ResourceWatchdog.TrimProcessMemory();
     }
 
     private void ConfigurePlaylistTimer()
@@ -302,23 +365,66 @@ internal sealed class TrayApplicationContext : ApplicationContext
             LoadWallpaper(next.StoredPath);
     }
 
-    public void LoadWallpaper(string filePath)
+    private static (int MonitorIndex, string Path) ParseWallpaperPayload(string payload)
+    {
+        var sep = payload.IndexOf('|');
+        if (sep > 0 && int.TryParse(payload[..sep], out var idx))
+            return (idx, payload[(sep + 1)..]);
+
+        return (-1, payload);
+    }
+
+    public string? LoadWallpaper(string filePath, int monitorIndex = -1)
     {
         var validation = WallpaperValidator.ValidateFile(filePath);
         if (!validation.IsValid)
         {
             _trayIcon.ShowBalloonTip(3000, AppDefaults.TemporaryName, $"Blocked: {validation.Reason}", ToolTipIcon.Warning);
-            return;
+            return validation.Reason;
         }
 
+        _targetOutputIndex = monitorIndex;
         _safeModeStopped = false;
         _loadPaused = false;
+        _watchdog.Reset();
         _frameTimer.Stop();
         _decoder?.Dispose();
         _decoder = null;
 
         try
         {
+            if (!validation.IsVideo && !_physicsEnabled)
+            {
+                // Static wallpaper without physics: apply per-monitor natively and free all buffers.
+                var ext = Path.GetExtension(filePath).ToLowerInvariant();
+                if (ext is ".png" or ".jpg" or ".jpeg" or ".bmp")
+                {
+                    DesktopWallpaperCom.SetStaticWallpaperForMonitor(monitorIndex, filePath, _settings.FitMode);
+                }
+                else
+                {
+                    using var staticDec = new StaticImageDecoder(filePath);
+                    if (staticDec.TryReadNextFrame(out var frame))
+                    {
+                        var fallbackPath = SaveFallbackPng(frame);
+                        DesktopWallpaperCom.SetStaticWallpaperForMonitor(monitorIndex, fallbackPath, _settings.FitMode);
+                    }
+                }
+
+                _physicsCompositor.Clear();
+                foreach (var (host, presenter) in _outputs)
+                {
+                    presenter.ReleaseStagingTexture();
+                    host.Hide();
+                }
+
+                _settings.ActiveWallpaperPath = filePath;
+                _settings.Save(_paths);
+                UpdatePlaybackState();
+                ResourceWatchdog.TrimProcessMemory();
+                return null;
+            }
+
             _decoder = validation.IsVideo
                 ? new MfVideoDecoder(filePath)
                 : new StaticImageDecoder(filePath);
@@ -330,23 +436,35 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
                 if (_decoder.IsStatic)
                     SetPhysicsBaseFromFrame(firstFrame);
+                else
+                    _physicsCompositor.Clear();
+            }
+
+            if (_decoder.IsStatic)
+            {
+                _decoder.Dispose();
+                _decoder = null;
             }
 
             _settings.ActiveWallpaperPath = filePath;
             _settings.Save(_paths);
 
             var fpsCap = Math.Clamp(_settings.FpsCap, 5, 120);
-            _frameTimer.Interval = _decoder.IsStatic
+            _frameTimer.Interval = _decoder is null
                 ? Math.Max(16, 1000 / fpsCap)
                 : Math.Max(1000 / fpsCap, (int)_decoder.FrameDuration.TotalMilliseconds);
 
             UpdatePlaybackState();
+            ResourceWatchdog.TrimProcessMemory();
+            return null;
         }
         catch (Exception ex)
         {
             _decoder?.Dispose();
             _decoder = null;
+            _lastRenderError = ex.Message;
             _trayIcon.ShowBalloonTip(3000, AppDefaults.TemporaryName, $"Failed to load media: {ex.Message}", ToolTipIcon.Error);
+            return ex.Message;
         }
     }
 
@@ -393,6 +511,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _userPaused = !_userPaused;
         _pauseMenuItem.Text = _userPaused ? "Resume" : "Pause";
         UpdatePlaybackState();
+        ResourceWatchdog.TrimProcessMemory();
     }
 
     private void TogglePhysics()
@@ -401,7 +520,30 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _physicsMenuItem.Text = _physicsEnabled ? "Desktop Physics: On" : "Desktop Physics: Off";
         _settings.DesktopPhysicsEnabled = _physicsEnabled;
         _settings.Save(_paths);
+
+        if (!_physicsEnabled)
+        {
+            _physicsCompositor.Clear();
+            foreach (var (host, presenter) in _outputs)
+            {
+                presenter.ReleaseStagingTexture();
+                if (_decoder is null)
+                    host.Hide();
+            }
+            ResourceWatchdog.TrimProcessMemory();
+        }
+        else if (!string.IsNullOrWhiteSpace(_settings.ActiveWallpaperPath) && File.Exists(_settings.ActiveWallpaperPath))
+        {
+            LoadWallpaper(_settings.ActiveWallpaperPath);
+            return;
+        }
+        else
+        {
+            _physicsCompositor.SetBaseCanvas(_canvasBounds.Width, _canvasBounds.Height);
+        }
+
         UpdatePlaybackState();
+        ResourceWatchdog.TrimProcessMemory();
     }
 
     private void OnWatchdogAction(WatchdogAction action, double cpuPercent, double gpuPercent, double ramMb)
@@ -427,7 +569,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void TriggerStaticFallback(string reason)
     {
+        if (_safeModeStopped)
+            return;
+
         _safeModeStopped = true;
+        _lastRenderError = reason;
         _frameTimer.Stop();
         _decoder?.Dispose();
         _decoder = null;
@@ -450,13 +596,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (anyPause || (!hasVideo && !needsPhysicsLoop))
         {
             _frameTimer.Stop();
+            if (!hasVideo && !needsPhysicsLoop)
+            {
+                foreach (var (host, presenter) in _outputs)
+                {
+                    presenter.ReleaseStagingTexture();
+                    host.Hide();
+                }
+            }
         }
         else
         {
-            foreach (var (host, _) in _outputs)
+            for (var i = 0; i < _outputs.Count; i++)
             {
-                if (!host.Visible)
-                    host.Show();
+                var shouldShow = _targetOutputIndex < 0 || _targetOutputIndex == i;
+                if (shouldShow && !_outputs[i].Host.Visible)
+                    _outputs[i].Host.Show();
+                else if (!shouldShow && _outputs[i].Host.Visible)
+                    _outputs[i].Host.Hide();
             }
             _lastFrameTicks = _frameClock.ElapsedTicks;
             _frameTimer.Start();
@@ -535,8 +692,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         try
         {
-            foreach (var (_, presenter) in _outputs)
-                presenter.PresentFrame(frame);
+            for (var i = 0; i < _outputs.Count; i++)
+            {
+                if (_targetOutputIndex < 0 || _targetOutputIndex == i)
+                    _outputs[i].Presenter.PresentFrame(frame);
+            }
         }
         catch (Exception)
         {
@@ -585,11 +745,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private void SaveAndApplyStaticFallback(in DecodedFrame frame)
+    private string SaveFallbackPng(in DecodedFrame frame)
     {
-        if (frame.Width <= 0 || frame.Height <= 0 || frame.BgraPixels.Length == 0)
-            return;
-
         var fallbackPath = Path.Combine(_paths.FallbackDir, "current.png");
         using var bmp = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppArgb);
         var data = bmp.LockBits(new Rectangle(0, 0, frame.Width, frame.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
@@ -603,6 +760,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         bmp.Save(fallbackPath, ImageFormat.Png);
+        return fallbackPath;
+    }
+
+    private void SaveAndApplyStaticFallback(in DecodedFrame frame)
+    {
+        if (frame.Width <= 0 || frame.Height <= 0 || frame.BgraPixels.Length == 0)
+            return;
+
+        var fallbackPath = SaveFallbackPng(frame);
         DesktopFallback.ApplyStaticFallback(fallbackPath);
     }
 

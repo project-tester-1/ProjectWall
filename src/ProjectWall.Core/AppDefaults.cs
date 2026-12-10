@@ -9,8 +9,8 @@ public static class AppDefaults
 
     // Performance & Watchdog Defaults
     public const int FpsCap = 30;
-    public const int WatchdogRamLimitMb = 300;
-    public const int WatchdogSoftWarningMb = 240;
+    public const int WatchdogRamLimitMb = 500;
+    public const int WatchdogSoftWarningMb = 400;
     public const int CpuPauseThresholdPercent = 80;
     public const int CpuResumeThresholdPercent = 65;
     public const int GpuPauseThresholdPercent = 85;

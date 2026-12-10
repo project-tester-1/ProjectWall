@@ -18,7 +18,9 @@ public sealed record LibraryEntry(
     AvScanOutcome ScanOutcome,
     DateTimeOffset ImportedAtUtc,
     string? FolderName = null,
-    long FileSizeBytes = 0);
+    long FileSizeBytes = 0,
+    int Width = 0,
+    int Height = 0);
 
 public sealed class LibraryStore
 {

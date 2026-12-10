@@ -9,6 +9,14 @@ public enum MultiMonitorMode
     Span
 }
 
+public enum WallpaperFitMode
+{
+    Fill,
+    Fit,
+    Stretch,
+    Center
+}
+
 public sealed class AppSettings
 {
     public int FpsCap { get; set; } = AppDefaults.FpsCap;
@@ -19,13 +27,16 @@ public sealed class AppSettings
     public double GpuResumePercent { get; set; } = AppDefaults.GpuResumeThresholdPercent;
     public bool PauseOnBattery { get; set; } = AppDefaults.PauseOnBattery;
     public bool StartWithWindows { get; set; } = AppDefaults.StartWithWindows;
-    public bool DesktopPhysicsEnabled { get; set; } = true;
+    public bool DesktopPhysicsEnabled { get; set; } = false;
     public MultiMonitorMode MonitorMode { get; set; } = MultiMonitorMode.PrimaryOnly;
+    public WallpaperFitMode FitMode { get; set; } = WallpaperFitMode.Fill;
     public string? ActiveWallpaperPath { get; set; }
     public List<string> WatchedFolders { get; set; } = [];
     public bool PlaylistEnabled { get; set; }
     public int PlaylistIntervalMinutes { get; set; } = 15;
     public bool PlaylistShuffle { get; set; }
+    public bool HasAskedClosePreference { get; set; }
+    public bool CloseToTrayOnExit { get; set; } = true;
 
     public static AppSettings Load(AppPaths paths)
     {

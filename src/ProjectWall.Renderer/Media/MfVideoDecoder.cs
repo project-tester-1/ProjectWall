@@ -8,10 +8,11 @@ internal sealed class MfVideoDecoder : IMediaDecoder
 {
     private static readonly Guid MfReadwriteEnableHardwareTransforms = new("a634a91c-822b-41b9-a494-4de4643612b0");
     private readonly IMFSourceReader _reader;
+    private byte[] _frameBuffer;
     private bool _disposed;
 
-    public int Width { get; }
-    public int Height { get; }
+    public int Width { get; private set; }
+    public int Height { get; private set; }
     public bool IsStatic => false;
     public TimeSpan FrameDuration { get; }
 
@@ -19,21 +20,21 @@ internal sealed class MfVideoDecoder : IMediaDecoder
     {
         MediaFactory.MFStartup();
 
-        using var attrs = MediaFactory.MFCreateAttributes(2);
-        attrs.Set(SourceReaderAttributeKeys.EnableVideoProcessing, true);
-        attrs.Set(MfReadwriteEnableHardwareTransforms, 1u);
-
-        _reader = MediaFactory.MFCreateSourceReaderFromURL(filePath, attrs);
-
-        using var outputType = MediaFactory.MFCreateMediaType();
-        outputType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
-        outputType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.Rgb32);
-        _reader.SetCurrentMediaType(SourceReaderIndex.FirstVideoStream, outputType);
+        try
+        {
+            _reader = CreateReader(filePath, enableHardware: true);
+        }
+        catch
+        {
+            // Fall back to software transforms if the GPU MFT rejects this stream/resolution.
+            _reader = CreateReader(filePath, enableHardware: false);
+        }
 
         using var actualType = _reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream);
         MediaFactory.MFGetAttributeSize(actualType, MediaTypeAttributeKeys.FrameSize, out var w, out var h);
-        Width = (int)w;
-        Height = (int)h;
+        Width = Math.Max(1, (int)w);
+        Height = Math.Max(1, (int)h);
+        _frameBuffer = new byte[Width * 4 * Height];
 
         var fps = 30.0;
         if (MediaFactory.MFGetAttributeRatio(actualType, MediaTypeAttributeKeys.FrameRate, out var num, out var den).Success && den > 0)
@@ -42,44 +43,88 @@ internal sealed class MfVideoDecoder : IMediaDecoder
         FrameDuration = TimeSpan.FromSeconds(1.0 / Math.Clamp(fps, 1.0, 120.0));
     }
 
+    private static IMFSourceReader CreateReader(string filePath, bool enableHardware)
+    {
+        using var attrs = MediaFactory.MFCreateAttributes(2);
+        attrs.Set(SourceReaderAttributeKeys.EnableVideoProcessing, true);
+        if (enableHardware)
+            attrs.Set(MfReadwriteEnableHardwareTransforms, 1u);
+
+        var reader = MediaFactory.MFCreateSourceReaderFromURL(filePath, attrs);
+        try
+        {
+            using var outputType = MediaFactory.MFCreateMediaType();
+            outputType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
+            outputType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.Rgb32);
+            reader.SetCurrentMediaType(SourceReaderIndex.FirstVideoStream, outputType);
+            return reader;
+        }
+        catch
+        {
+            reader.Dispose();
+            throw;
+        }
+    }
+
     public bool TryReadNextFrame(out DecodedFrame frame)
     {
         frame = default;
         if (_disposed)
             return false;
 
-        using var sample = _reader.ReadSample(
-            SourceReaderIndex.FirstVideoStream,
-            SourceReaderControlFlag.None,
-            out _,
-            out var flags,
-            out var timestamp100Ns);
-
-        if (flags.HasFlag(SourceReaderFlag.EndOfStream) || sample is null)
-            return false;
-
-        using var buffer = sample.ConvertToContiguousBuffer();
-        buffer.Lock(out var ptr, out _, out var currentLength);
-        try
+        for (var attempt = 0; attempt < 8; attempt++)
         {
-            var stride = Width * 4;
-            var expectedBytes = stride * Height;
-            var copyLen = Math.Min(expectedBytes, currentLength);
-            var pixels = new byte[expectedBytes];
-            Marshal.Copy(ptr, pixels, 0, copyLen);
+            using var sample = _reader.ReadSample(
+                SourceReaderIndex.FirstVideoStream,
+                SourceReaderControlFlag.None,
+                out _,
+                out var flags,
+                out var timestamp100Ns);
 
-            frame = new DecodedFrame(
-                pixels,
-                Width,
-                Height,
-                stride,
-                TimeSpan.FromTicks(timestamp100Ns));
-            return true;
+            if (flags.HasFlag(SourceReaderFlag.EndOfStream))
+                return false;
+
+            if (flags.HasFlag(SourceReaderFlag.CurrentMediaTypeChanged))
+            {
+                using var updatedType = _reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream);
+                MediaFactory.MFGetAttributeSize(updatedType, MediaTypeAttributeKeys.FrameSize, out var w, out var h);
+                if (w > 0 && h > 0)
+                {
+                    Width = (int)w;
+                    Height = (int)h;
+                    var required = Width * 4 * Height;
+                    if (_frameBuffer.Length != required)
+                        _frameBuffer = new byte[required];
+                }
+            }
+
+            if (sample is null)
+                continue;
+
+            using var buffer = sample.ConvertToContiguousBuffer();
+            buffer.Lock(out var ptr, out _, out var currentLength);
+            try
+            {
+                var stride = Width * 4;
+                var expectedBytes = _frameBuffer.Length;
+                var copyLen = Math.Min(expectedBytes, currentLength);
+                Marshal.Copy(ptr, _frameBuffer, 0, copyLen);
+
+                frame = new DecodedFrame(
+                    _frameBuffer,
+                    Width,
+                    Height,
+                    stride,
+                    TimeSpan.FromTicks(timestamp100Ns));
+                return true;
+            }
+            finally
+            {
+                buffer.Unlock();
+            }
         }
-        finally
-        {
-            buffer.Unlock();
-        }
+
+        return false;
     }
 
     public void SeekToStart()

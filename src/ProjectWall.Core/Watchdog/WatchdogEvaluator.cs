@@ -26,12 +26,20 @@ public sealed class WatchdogEvaluator
     private readonly WatchdogPolicy _policy;
     private DateTimeOffset? _highLoadStart;
     private DateTimeOffset? _pausedAt;
+    private int _ramBreachCount;
 
     public bool IsLoadPaused { get; private set; }
+    public bool IsRamStopped { get; private set; }
 
     public WatchdogEvaluator(WatchdogPolicy? policy = null)
     {
         _policy = policy ?? new WatchdogPolicy();
+    }
+
+    public void ResetRamStop()
+    {
+        IsRamStopped = false;
+        _ramBreachCount = 0;
     }
 
     public WatchdogAction Evaluate(double cpuPercent, double gpuPercent, double ramMb, DateTimeOffset now)
@@ -39,8 +47,20 @@ public sealed class WatchdogEvaluator
         if (ramMb >= _policy.RamHardLimitMb)
         {
             _highLoadStart = null;
+            if (IsRamStopped)
+                return WatchdogAction.None;
+
+            _ramBreachCount++;
+            if (_ramBreachCount < 3)
+                return WatchdogAction.SoftMemoryTrim;
+
+            IsRamStopped = true;
             return WatchdogAction.StopToStaticFallback;
         }
+
+        _ramBreachCount = 0;
+        if (IsRamStopped && ramMb < _policy.RamSoftWarningMb)
+            IsRamStopped = false;
 
         var isOverThreshold = cpuPercent >= _policy.CpuPausePercent || gpuPercent >= _policy.GpuPausePercent;
         var isBelowResume = cpuPercent < _policy.CpuResumePercent && gpuPercent < _policy.GpuResumePercent;

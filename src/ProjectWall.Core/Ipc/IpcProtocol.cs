@@ -11,8 +11,19 @@ public enum IpcCommandType
     TogglePause,
     SetPhysicsEnabled,
     ReloadSettings,
-    GetStatus
+    GetStatus,
+    GetMonitorCount,
+    Shutdown,
+    GetDiagnostics
 }
+
+public sealed record RendererDiagnostics(
+    string State,
+    double WorkingSetMb,
+    string ActiveWallpaper,
+    string LastError,
+    int FpsCap,
+    bool PhysicsEnabled);
 
 public sealed record IpcRequest(IpcCommandType Command, string? Payload = null);
 public sealed record IpcResponse(bool Ok, string Message);

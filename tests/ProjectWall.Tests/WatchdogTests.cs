@@ -35,8 +35,11 @@ public class WatchdogTests : IDisposable
         var evaluator = new WatchdogEvaluator();
         var t0 = DateTimeOffset.UtcNow;
 
-        Assert.Equal(WatchdogAction.SoftMemoryTrim, evaluator.Evaluate(10, 10, 245, t0));
-        Assert.Equal(WatchdogAction.StopToStaticFallback, evaluator.Evaluate(10, 10, 305, t0));
+        Assert.Equal(WatchdogAction.SoftMemoryTrim, evaluator.Evaluate(10, 10, 410, t0));
+        Assert.Equal(WatchdogAction.SoftMemoryTrim, evaluator.Evaluate(10, 10, 505, t0));
+        Assert.Equal(WatchdogAction.SoftMemoryTrim, evaluator.Evaluate(10, 10, 505, t0.AddSeconds(2.5)));
+        Assert.Equal(WatchdogAction.StopToStaticFallback, evaluator.Evaluate(10, 10, 505, t0.AddSeconds(5)));
+        Assert.Equal(WatchdogAction.None, evaluator.Evaluate(10, 10, 505, t0.AddSeconds(7.5)));
     }
 
     [Fact]
