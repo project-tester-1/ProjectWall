@@ -59,7 +59,7 @@
   - **Optimization & Watchdog Engine**:
     - Maximized/fullscreen window culling (0% GPU / <0.2% CPU).
     - Sustained CPU (`80%` for 15s, resume `<65%`) & GPU (`85%` for 15s, resume `<70%`) auto-pause with 30s cooldown.
-    - RAM watchdog (`300 MB` limit: soft warning + resource trim at `240 MB`, controlled fallback to static frame at `300 MB`).
+    - RAM watchdog (`500 MB` default limit: soft warning + resource trim at `400 MB`, controlled fallback to static frame at `500 MB` after 3 sustained checks).
     - Crash-loop guard (2 crashes within 15s → restore static fallback).
     - Zero-flash static fallback via `IDesktopWallpaper` / `SystemParametersInfo(SPI_SETDESKWALLPAPER)`.
 - **`ProjectWall.UI`** (WPF App, On-Demand):
@@ -83,6 +83,7 @@
 ├── library/          # Validated, locally stored wallpaper media
 ├── thumbnails/       # Generated local preview thumbnails
 ├── fallback/         # Static fallback frames for zero-flash recovery
+├── staging/          # Isolated TOCTOU-free import staging
 ├── quarantine/       # Suspicious/blocked imports (non-executable .quarantine)
 └── logs/             # Local rotating diagnostic & security scan logs
 ```
@@ -115,7 +116,7 @@
 | Static Wallpaper Idle | `< 0.5%` | `0%` | `< 45 MB` |
 | Maximized/Fullscreen Culled | `< 0.2%` | `0%` | `< 50 MB` |
 | 1080p 30 FPS Video (HW Decode) | `< 3.0%` | `< 8.0%` | `< 120 MB` |
-| Watchdog Soft Warning / Hard Cap | — | — | `240 MB` / `300 MB` |
+| Watchdog Soft Warning / Hard Cap | — | — | `400 MB` / `500 MB` |
 
 ---
 

@@ -31,8 +31,10 @@ Every file imported via file picker, drag-and-drop, or folder watcher passes thr
    - Invoke local Windows Defender CLI (`%ProgramFiles%\Windows Defender\MpCmdRun.exe -Scan -ScanType 3 -File "<canonicalPath>"`) and/or Windows AMSI (`AmsiScanBuffer`) for supported buffers.
    - **If threat detected:** Move/copy to `<DataRoot>\quarantine\<sha256>.quarantine`, log event locally, block import, and notify user.
    - **If AV scanner is unavailable/disabled:** Log warning, clearly inform the user that **no antivirus scan was performed** (local structural validation is never presented as proof the file is malware-free), and require explicit user confirmation or block based on strictness setting.
-5. **Safe Storage:**
-   - Copy validated file into `<DataRoot>\library\<id>.<ext>` (preserving original user file) and record SHA-256 hash + scan status in `library.json`.
+5. **Staged Promotion & Safe Storage:**
+   - Source bytes are copied once into `<DataRoot>\staging\<guid>.tmp`; validation, SHA-256 hashing, Defender scanning, quarantine, and atomic `File.Move` promotion into `<DataRoot>\library\` all run on the staged file (eliminating TOCTOU source replacement while preserving the original user file).
+   - Cross-process `Mutex` + atomic temp-file writes protect `library.json` across `ProjectWall.UI` and `ProjectWall.Renderer`.
+   - `ScannerUnavailable` blocks import by default unless the user explicitly enables `AllowUnscannedImports` in **System & Security**.
 
 ---
 
@@ -44,7 +46,7 @@ Every file imported via file picker, drag-and-drop, or folder watcher passes thr
 | **Tampering** | Polyglot file (`.png` containing embedded script/EXE) or path traversal | Magic-byte + header validation, strict extension allowlist, canonical path checks, non-executable storage. |
 | **Repudiation** | Silent import/AV bypass without user awareness | Local security audit log (`logs/security.log`) records import hash, AV scan outcome, and quarantine actions. |
 | **Information Disclosure** | Telemetry, crash-dump upload, or network leak | Zero network APIs in codebase; crash dumps disabled or kept strictly local; no PII in logs/configs. |
-| **Denial of Service** | Corrupted video/image causes OOM or crash loop | File-size/dimension caps, 300 MB RAM watchdog, CPU/GPU sustained-load pause, 2-crashes-in-15s static fallback. |
+| **Denial of Service** | Corrupted video/image causes OOM or crash loop | File-size/dimension caps, 500 MB RAM watchdog, CPU/GPU sustained-load pause, 2-crashes-in-15s static fallback. |
 | **Elevation of Privilege** | Exploiting UI/Renderer to run arbitrary commands | Standard user (`asInvoker`), zero `ShellExecute`/`Process.Start` on media metadata, no admin privileges required. |
 
 ---
