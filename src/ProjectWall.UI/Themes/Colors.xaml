@@ -2,30 +2,53 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Graphite / Matte Charcoal Surface Hierarchy -->
-    <SolidColorBrush x:Key="BgBrush" Color="#131318" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#1E1E26" />
-    <SolidColorBrush x:Key="CardBrush" Color="#292934" />
-    <SolidColorBrush x:Key="HoverBrush" Color="#333341" />
-    <SolidColorBrush x:Key="PressedBrush" Color="#24242E" />
+    <!-- Midnight Royal (Navy / Royal Blue / Royal Gold) — Backgrounds & Surfaces -->
+    <SolidColorBrush x:Key="BgBrush" Color="#0B1020" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0F1629" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#0D1324" />
+    <SolidColorBrush x:Key="CardBrush" Color="#131C33" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#1B2847" />
+    <SolidColorBrush x:Key="PressedBrush" Color="#0E1526" />
+    <SolidColorBrush x:Key="InputBrush" Color="#0D1426" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#25365C" />
+    <SolidColorBrush x:Key="HardShadowBrush" Color="#060913" />
 
-    <!-- Restrained Lavender Accent -->
-    <SolidColorBrush x:Key="AccentBrush" Color="#8989AA" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#9B9BBD" />
-    <SolidColorBrush x:Key="AccentPressedBrush" Color="#777796" />
+    <!-- Royal Blue — Primary Identity -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#3B82F6" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#1D4ED8" />
+    <SolidColorBrush x:Key="MutedPurpleBrush" Color="#1E3A8A" />
+    <SolidColorBrush x:Key="SelectedBgBrush" Color="#172554" />
 
-    <!-- Typography & Neutral Borders -->
-    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#E6E6EB" />
-    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A2A2AD" />
-    <SolidColorBrush x:Key="BorderBrush" Color="#363641" />
+    <!-- Royal Gold — Secondary Accent -->
+    <SolidColorBrush x:Key="GoldBrush" Color="#E5B85C" />
+    <SolidColorBrush x:Key="GoldHoverBrush" Color="#F3C86A" />
+    <SolidColorBrush x:Key="GoldPressedBrush" Color="#C99A3F" />
+    <SolidColorBrush x:Key="MutedGoldBrush" Color="#85682B" />
+    <SolidColorBrush x:Key="GoldBgBrush" Color="#2A2215" />
 
-    <!-- Semantic Status & Danger -->
-    <SolidColorBrush x:Key="DangerTextBrush" Color="#E08B8B" />
-    <SolidColorBrush x:Key="DangerBorderBrush" Color="#5C3A3F" />
-    <SolidColorBrush x:Key="DangerHoverBrush" Color="#3A2529" />
+    <!-- Crimson Red — Alert & Destructive Accent -->
+    <SolidColorBrush x:Key="DangerTextBrush" Color="#E05260" />
+    <SolidColorBrush x:Key="CrimsonHoverBrush" Color="#F06B77" />
+    <SolidColorBrush x:Key="CrimsonPressedBrush" Color="#BF3948" />
+    <SolidColorBrush x:Key="DangerBorderBrush" Color="#783740" />
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="#382127" />
 
-    <!-- Typography & Sizing Tokens -->
-    <FontFamily x:Key="AppFontFamily">Inter, Segoe UI</FontFamily>
+    <!-- Text Hierarchy -->
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#94A3B8" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#64748B" />
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#475569" />
+
+    <!-- Semantic Operational States -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#22C55E" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#E5B85C" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#E05260" />
+    <SolidColorBrush x:Key="InfoBrush" Color="#60A5FA" />
+
+    <!-- Typography & Neo-Brutalist Geometry Tokens -->
+    <FontFamily x:Key="AppFontFamily">Inter, IBM Plex Sans, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFontFamily">IBM Plex Mono, Consolas, Courier New</FontFamily>
     <sys:Double x:Key="ControlMinHeight">30</sys:Double>
-    <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+    <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
 </ResourceDictionary>

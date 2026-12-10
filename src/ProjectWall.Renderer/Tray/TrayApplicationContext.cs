@@ -86,7 +86,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var primaryHost = _outputs[0].Host;
         _colliderTracker = new DesktopColliderTracker(primaryHost.Handle, _canvasBounds);
         _colliderTracker.CollidersUpdated += colliders => _physicsWorld.UpdateColliders(colliders);
-        _colliderTracker.RefreshNow(force: true);
+        if (_physicsEnabled)
+            _colliderTracker.RefreshNow(force: true);
 
         var openUiItem = new ToolStripMenuItem("Open ProjectWall", null, (_, _) => LaunchSettingsUi());
         _pauseMenuItem = new ToolStripMenuItem("Pause", null, (_, _) => ToggleUserPause());
@@ -186,7 +187,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdatePlaybackState();
         if (!_settings.ShowDesktopIcons)
             DesktopIconsHelper.SetDesktopIconsVisible(false);
-        ResourceWatchdog.TrimProcessMemory();
+        _ = Task.Run(ResourceWatchdog.TrimProcessMemory);
     }
 
     private void RebuildOutputs(MultiMonitorMode mode)
@@ -366,7 +367,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdatePlaybackState();
         if (!_settings.ShowDesktopIcons)
             DesktopIconsHelper.SetDesktopIconsVisible(false);
-        ResourceWatchdog.TrimProcessMemory();
+        _ = Task.Run(ResourceWatchdog.TrimProcessMemory);
     }
 
     private void ConfigurePlaylistTimer()
@@ -548,7 +549,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdatePlaybackState();
         if (!_settings.ShowDesktopIcons)
             DesktopIconsHelper.SetDesktopIconsVisible(false);
-        ResourceWatchdog.TrimProcessMemory();
+        _ = Task.Run(ResourceWatchdog.TrimProcessMemory);
     }
 
     private void ToggleDesktopIcons()
@@ -596,7 +597,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdatePlaybackState();
         if (!_settings.ShowDesktopIcons)
             DesktopIconsHelper.SetDesktopIconsVisible(false);
-        ResourceWatchdog.TrimProcessMemory();
+        _ = Task.Run(ResourceWatchdog.TrimProcessMemory);
     }
 
     private void OnWatchdogAction(WatchdogAction action, double cpuPercent, double gpuPercent, double ramMb)

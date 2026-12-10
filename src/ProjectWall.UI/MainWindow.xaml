@@ -4,7 +4,7 @@
         Title="ProjectWall"
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource PrimaryTextBrush}"
-        FontFamily="Inter, Segoe UI"
+        FontFamily="{StaticResource AppFontFamily}"
         FontSize="13"
         Width="1100"
         Height="700"
@@ -24,9 +24,9 @@
 
         <!-- Compact Application Header -->
         <Border Grid.Row="0"
-                Background="{StaticResource SurfaceBrush}"
+                Background="{StaticResource SidebarBrush}"
                 BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="0,0,0,1"
+                BorderThickness="0,0,0,2"
                 Padding="16,10">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -37,7 +37,7 @@
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="ProjectWall" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,16,0" />
-                    <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="9,4">
+                    <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Padding="9,4">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="RendererDot" Width="8" Height="8" Fill="{StaticResource SecondaryTextBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
                             <TextBlock x:Name="StatusSubtitle" Text="Starting renderer..." FontSize="12" Foreground="{StaticResource PrimaryTextBrush}" />
@@ -48,7 +48,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="StartRendererBtn" Content="Start" ToolTip="Start the background wallpaper renderer" Click="OnStartRendererClick" Margin="0,0,8,0" />
                     <Button x:Name="PauseToggleBtn" Content="Pause" ToolTip="Pause or resume live wallpaper playback" Click="OnTogglePauseClick" Margin="0,0,8,0" />
-                    <Button x:Name="HeaderAddMediaBtn" Content="Add Media" Style="{StaticResource PrimaryButtonStyle}" Click="OnImportFilesClick" ToolTip="Add local images or videos (Ctrl+O)" />
+                    <Button x:Name="HeaderAddMediaBtn" Content="Add Media" Style="{StaticResource GoldButtonStyle}" Click="OnImportFilesClick" ToolTip="Add local images or videos (Ctrl+O)" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -62,9 +62,9 @@
 
             <!-- Navigation Rail -->
             <Border Grid.Column="0"
-                    Background="{StaticResource SurfaceBrush}"
+                    Background="{StaticResource SidebarBrush}"
                     BorderBrush="{StaticResource BorderBrush}"
-                    BorderThickness="0,0,1,0"
+                    BorderThickness="0,0,2,0"
                     Padding="10,12">
                 <StackPanel>
                     <RadioButton x:Name="NavLibrary" Style="{StaticResource NavItemStyle}" IsChecked="True" Checked="OnNavChanged" AutomationProperties.Name="Media Library">
@@ -130,7 +130,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="ToolbarAddFolderBtn" Content="Add Folder" ToolTip="Import all supported media from a local folder" Click="OnImportFolderClick" />
+                            <Button x:Name="ToolbarAddFolderBtn" Content="Add Folder" Style="{StaticResource GoldButtonStyle}" ToolTip="Import all supported media from a local folder" Click="OnImportFolderClick" />
                         </StackPanel>
                     </Grid>
 
@@ -161,7 +161,7 @@
                 </Grid>
 
                 <!-- Multi-Selection Bar -->
-                <Border x:Name="MultiSelectBar" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+                <Border x:Name="MultiSelectBar" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2" CornerRadius="4" Padding="10,6" Margin="0,0,0,8">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button Content="Remove selected" Style="{StaticResource DangerButtonStyle}" Click="OnRemoveSelectedClick" Margin="0,0,6,0" />
@@ -172,7 +172,7 @@
                 </Border>
 
                 <!-- Import Progress Bar -->
-                <Border x:Name="ImportLoadingBar" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
+                <Border x:Name="ImportLoadingBar" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
                     <DockPanel>
                         <ProgressBar DockPanel.Dock="Right" Width="130" Height="6" IsIndeterminate="True" Foreground="{StaticResource AccentBrush}" Background="{StaticResource BgBrush}" BorderThickness="0" VerticalAlignment="Center" />
                         <TextBlock x:Name="ImportLoadingText" Text="Scanning and importing media locally..." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
@@ -180,7 +180,7 @@
                 </Border>
 
                 <!-- Invalid / Duplicate Import Feedback Banner -->
-                <Border x:Name="ImportFeedbackBanner" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource DangerHoverBrush}" BorderBrush="{StaticResource DangerBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
+                <Border x:Name="ImportFeedbackBanner" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource DangerHoverBrush}" BorderBrush="{StaticResource DangerBorderBrush}" BorderThickness="2" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Dismiss" Click="OnDismissFeedbackClick" Padding="8,3" MinHeight="24" />
                         <TextBlock x:Name="ImportFeedbackText" FontSize="12" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
@@ -209,8 +209,8 @@
                                                 Width="236"
                                                 Background="{Binding CardBackground}"
                                                 BorderBrush="{Binding CardBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
+                                                BorderThickness="2"
+                                                CornerRadius="4"
                                                 Padding="8"
                                                 Margin="0,0,10,10"
                                                 Cursor="Hand"
@@ -223,8 +223,8 @@
                                             <StackPanel>
                                                 <Border Background="{StaticResource BgBrush}"
                                                         BorderBrush="{StaticResource BorderBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="6"
+                                                        BorderThickness="2"
+                                                        CornerRadius="4"
                                                         Height="124"
                                                         Margin="0,0,0,7"
                                                         ClipToBounds="True">
@@ -235,7 +235,7 @@
                                                         <!-- Hover Action Overlay -->
                                                         <Border x:Name="HoverOverlay"
                                                                 Visibility="Collapsed"
-                                                                Background="#CC131318"
+                                                                Background="#CC0B1020"
                                                                 VerticalAlignment="Bottom"
                                                                 Padding="6">
                                                             <Grid>
@@ -274,8 +274,8 @@
                                         <Border x:Name="RowRoot"
                                                 Background="{Binding CardBackground}"
                                                 BorderBrush="{Binding CardBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
+                                                BorderThickness="2"
+                                                CornerRadius="4"
                                                 Padding="8"
                                                 Margin="0,0,0,6"
                                                 Cursor="Hand"
@@ -295,7 +295,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Height="45" Margin="0,0,10,0" ClipToBounds="True">
+                                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Height="45" Margin="0,0,10,0" ClipToBounds="True">
                                                     <Grid>
                                                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                                                         <TextBlock Text="{Binding PlaceholderLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
@@ -325,8 +325,8 @@
                                     Visibility="Collapsed"
                                     Background="{StaticResource SurfaceBrush}"
                                     BorderBrush="{StaticResource BorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6"
+                                    BorderThickness="2"
+                                    CornerRadius="4"
                                     Padding="28"
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
@@ -354,7 +354,7 @@
                                 <TextBlock Text="Details" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
 
-                            <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Height="126" Margin="0,0,0,10" ClipToBounds="True">
+                            <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Height="126" Margin="0,0,0,10" ClipToBounds="True">
                                 <Grid>
                                     <Image x:Name="DetailThumbnail" Stretch="UniformToFill" />
                                     <TextBlock x:Name="DetailPlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource AccentBrush}" />
@@ -400,7 +400,7 @@
                             <TextBlock DockPanel.Dock="Top" Text="New files added to watched folders are validated and scanned locally before import." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,12" />
 
                             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                                <Button Content="Add Watched Folder" ToolTip="Watch a folder for new local wallpapers" Style="{StaticResource PrimaryButtonStyle}" Click="OnAddWatchFolderClick" Margin="0,0,8,0" />
+                                <Button Content="Add Watched Folder" ToolTip="Watch a folder for new local wallpapers" Style="{StaticResource GoldButtonStyle}" Click="OnAddWatchFolderClick" Margin="0,0,8,0" />
                                 <Button x:Name="RemoveWatchFolderBtn" Content="Stop Watching" ToolTip="Stop watching the selected folder" Style="{StaticResource DangerButtonStyle}" Click="OnRemoveWatchFolderClick" />
                             </StackPanel>
 
@@ -432,7 +432,7 @@
             <ScrollViewer x:Name="SettingsView" Grid.Column="1" Visibility="Collapsed" Margin="16,14,16,10" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,14">
-                        <Button DockPanel.Dock="Right" Content="Refresh" Click="OnRefreshDashboardClick" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource GoldButtonStyle}" Click="OnRefreshDashboardClick" VerticalAlignment="Center" />
                         <StackPanel>
                             <TextBlock Text="System &amp; Security" FontSize="17" FontWeight="SemiBold" />
                             <TextBlock Text="Live renderer diagnostics, local validation activity, Defender status, and application configuration." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
@@ -448,10 +448,10 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- 1. RENDERER -->
-                        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                        <Border Grid.Column="0" Style="{StaticResource PanelSurfaceStyle}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,10">
-                                    <Border DockPanel.Dock="Right" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                    <Border DockPanel.Dock="Right" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Padding="8,3">
                                         <TextBlock x:Name="DashRendererStateBadge" Text="Stopped" FontSize="11.5" FontWeight="SemiBold" />
                                     </Border>
                                     <TextBlock Text="1. Renderer" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -470,15 +470,15 @@
                         </Border>
 
                         <!-- 2. MEDIA VALIDATION -->
-                        <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                        <Border Grid.Column="2" Style="{StaticResource PanelSurfaceStyle}">
                             <StackPanel>
                                 <TextBlock Text="2. Media Validation" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
                                 <TextBlock x:Name="DashValidatedCountText" Text="Validated in library: 0" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                 <TextBlock x:Name="DashRejectedCountText" Text="Quarantined / rejected: 0" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                 <TextBlock x:Name="DashMetadataText" Text="Metadata coverage: —" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8" />
                                 <TextBlock Text="Recent import activity" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,4" />
-                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6">
-                                    <TextBlock x:Name="DashImportActivityText" Text="No recent import events." FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Padding="8,6">
+                                    <TextBlock x:Name="DashImportActivityText" Text="No recent import events." FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
                                 </Border>
                             </StackPanel>
                         </Border>
@@ -493,33 +493,33 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- 3. SECURITY -->
-                        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                        <Border Grid.Column="0" Style="{StaticResource PanelSurfaceStyle}">
                             <StackPanel>
                                 <TextBlock Text="3. Security" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
                                 <TextBlock x:Name="DashDefenderStatusText" Text="Defender scanner: Checking..." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
                                 <TextBlock x:Name="DashScanBreakdownText" Text="Scan summary: —" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8" />
                                 <TextBlock Text="Security warnings &amp; rejected events" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,4" />
-                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6">
-                                    <TextBlock x:Name="DashSecurityWarningsText" Text="No security warnings recorded." FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" CornerRadius="4" Padding="8,6">
+                                    <TextBlock x:Name="DashSecurityWarningsText" Text="No security warnings recorded." FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
                                 </Border>
                             </StackPanel>
                         </Border>
 
                         <!-- 4. APPLICATION -->
-                        <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                        <Border Grid.Column="2" Style="{StaticResource PanelSurfaceStyle}">
                             <StackPanel>
                                 <TextBlock Text="4. Application" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
                                 <TextBlock x:Name="DashAppVersionText" Text="Version: —" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                 <TextBlock x:Name="StorageModeText" Text="Storage mode: —" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <TextBlock x:Name="DashStoragePathText" Text="Data folder: —" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
-                                <TextBlock x:Name="DashLogsPathText" Text="Logs folder: —" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
-                                <Button Content="Open Logs Folder" HorizontalAlignment="Left" Click="OnOpenLogsFolderClick" />
+                                <TextBlock x:Name="DashStoragePathText" Text="Data folder: —" FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+                                <TextBlock x:Name="DashLogsPathText" Text="Logs folder: —" FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
+                                <Button Content="Open Logs Folder" Style="{StaticResource GoldButtonStyle}" HorizontalAlignment="Left" Click="OnOpenLogsFolderClick" />
                             </StackPanel>
                         </Border>
                     </Grid>
 
                     <!-- Configuration & Protection Controls -->
-                    <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <Border Style="{StaticResource PanelSurfaceStyle}">
                         <StackPanel>
                             <TextBlock Text="Protection &amp; Engine Settings" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
                             <Grid>
@@ -574,9 +574,9 @@
 
         <!-- Footer Status Bar -->
         <Border Grid.Row="2"
-                Background="{StaticResource SurfaceBrush}"
+                Background="{StaticResource SidebarBrush}"
                 BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="0,1,0,0"
+                BorderThickness="0,2,0,0"
                 Padding="16,8">
             <TextBlock x:Name="FooterMessageText"
                        Text="Ready."

@@ -77,12 +77,15 @@ public partial class MainWindow : Window
         UpdateViewToggleButtons();
 
         BindSettingsToUi();
-        RefreshLibraryList();
 
         _dashboardTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _dashboardTimer.Tick += async (_, _) => await RefreshSystemDashboardAsync();
 
-        Loaded += (_, _) => _ = EnsureRendererRunningOnStartupAsync();
+        Loaded += (_, _) =>
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, RefreshLibraryList);
+            _ = EnsureRendererRunningOnStartupAsync();
+        };
     }
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
@@ -348,7 +351,7 @@ public partial class MainWindow : Window
         if (_isStartingRenderer)
         {
             DashRendererStateBadge.Text = "Starting";
-            DashRendererStateBadge.Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xB8, 0x70));
+            DashRendererStateBadge.Foreground = (Brush)FindResource("WarningBrush");
         }
         else if (!isProcessRunning)
         {
@@ -377,9 +380,9 @@ public partial class MainWindow : Window
                 DashRendererStateBadge.Text = diag.State;
                 DashRendererStateBadge.Foreground = diag.State switch
                 {
-                    "Error" => (Brush)FindResource("DangerTextBrush"),
-                    "Paused" => new SolidColorBrush(Color.FromRgb(0xE0, 0xB8, 0x70)),
-                    _ => new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B))
+                    "Error" => (Brush)FindResource("ErrorBrush"),
+                    "Paused" => (Brush)FindResource("WarningBrush"),
+                    _ => (Brush)FindResource("SuccessBrush")
                 };
                 DashActiveWallpaperText.Text = $"Active wallpaper: {diag.ActiveWallpaper}";
                 DashRendererPerfText.Text = $"Memory: {diag.WorkingSetMb:0.0} MB • FPS cap: {diag.FpsCap} • Physics: {(diag.PhysicsEnabled ? "On" : "Off")}";
@@ -444,7 +447,7 @@ public partial class MainWindow : Window
             if (string.Equals(msg, "Static", StringComparison.OrdinalIgnoreCase))
             {
                 StatusSubtitle.Text = "Running (static)";
-                RendererDot.Fill = new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B));
+                RendererDot.Fill = (Brush)FindResource("SuccessBrush");
                 PauseToggleBtn.Content = "Static";
                 PauseToggleBtn.ToolTip = "No live playback active (static wallpaper)";
                 PauseToggleBtn.IsEnabled = false;
@@ -452,7 +455,7 @@ public partial class MainWindow : Window
             else if (string.Equals(msg, "Paused", StringComparison.OrdinalIgnoreCase))
             {
                 StatusSubtitle.Text = "Paused";
-                RendererDot.Fill = new SolidColorBrush(Color.FromRgb(0xE0, 0xB8, 0x70));
+                RendererDot.Fill = (Brush)FindResource("WarningBrush");
                 PauseToggleBtn.Content = "Resume";
                 PauseToggleBtn.ToolTip = "Resume live wallpaper playback";
                 PauseToggleBtn.IsEnabled = true;
@@ -460,14 +463,14 @@ public partial class MainWindow : Window
             else if (string.Equals(msg, "SafeFallback", StringComparison.OrdinalIgnoreCase))
             {
                 StatusSubtitle.Text = "Error (safe fallback)";
-                RendererDot.Fill = (Brush)FindResource("DangerTextBrush");
+                RendererDot.Fill = (Brush)FindResource("ErrorBrush");
                 PauseToggleBtn.Content = "Pause";
                 PauseToggleBtn.IsEnabled = false;
             }
             else
             {
                 StatusSubtitle.Text = "Running";
-                RendererDot.Fill = new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B));
+                RendererDot.Fill = (Brush)FindResource("SuccessBrush");
                 PauseToggleBtn.Content = "Pause";
                 PauseToggleBtn.ToolTip = "Pause live wallpaper playback";
                 PauseToggleBtn.IsEnabled = true;
@@ -538,7 +541,10 @@ public partial class MainWindow : Window
         var borderBrush = (Brush)FindResource("BorderBrush");
         var accentBrush = (Brush)FindResource("AccentBrush");
         var cardBrush = (Brush)FindResource("CardBrush");
-        var hoverBrush = (Brush)FindResource("HoverBrush");
+        var selectedBrush = (Brush)FindResource("SelectedBgBrush");
+        var successBrush = (Brush)FindResource("SuccessBrush");
+        var warningBrush = (Brush)FindResource("WarningBrush");
+        var errorBrush = (Brush)FindResource("ErrorBrush");
         var query = _searchQuery.Trim();
 
         List<LibraryCardView> cards;
@@ -552,7 +558,7 @@ public partial class MainWindow : Window
                 .Where(e => string.Equals(e.FolderName, _currentFolder, StringComparison.OrdinalIgnoreCase))
                 .Where(MatchesFilter)
                 .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, hoverBrush));
+                .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, selectedBrush, successBrush, warningBrush, errorBrush));
 
             cards = SortCards(items).ToList();
         }
@@ -587,9 +593,9 @@ public partial class MainWindow : Window
                             PrimaryActionText: "Open",
                             PlaceholderLabel: $"Folder ({g.Count()})",
                             PreviewMenuVisibility: Visibility.Collapsed,
-                            ScanDotBrush: new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B)),
+                            ScanDotBrush: successBrush,
                             CardBorderBrush: isSelected ? accentBrush : borderBrush,
-                            CardBackground: isSelected ? hoverBrush : cardBrush,
+                            CardBackground: isSelected ? selectedBrush : cardBrush,
                             Thumbnail: null);
                     })
                 : [];
@@ -598,7 +604,7 @@ public partial class MainWindow : Window
                 .Where(e => string.IsNullOrWhiteSpace(e.FolderName))
                 .Where(MatchesFilter)
                 .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, hoverBrush));
+                .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, selectedBrush, successBrush, warningBrush, errorBrush));
 
             cards = SortCards(folderCards).Concat(SortCards(looseCards)).ToList();
         }
@@ -673,7 +679,10 @@ public partial class MainWindow : Window
         Brush borderBrush,
         Brush accentBrush,
         Brush cardBrush,
-        Brush hoverBrush)
+        Brush selectedBrush,
+        Brush successBrush,
+        Brush warningBrush,
+        Brush errorBrush)
     {
         var sizeBytes = ResolveSizeBytes(e);
         var sizeText = FormatBytes(sizeBytes);
@@ -682,11 +691,11 @@ public partial class MainWindow : Window
             ? $"{e.Width} × {e.Height}"
             : (File.Exists(e.StoredPath) ? FormatLazyDimensions(e.StoredPath, e.IsVideo) : "Local");
 
-        var (scanLabel, scanTip, scanColor) = e.ScanOutcome switch
+        var (scanLabel, scanTip, scanBrush) = e.ScanOutcome switch
         {
-            AvScanOutcome.Clean => ("Clean", "Scanned locally with Windows Defender (no threats detected).", Color.FromRgb(0x7F, 0xC8, 0x9B)),
-            AvScanOutcome.ThreatQuarantined => ("Quarantined", "Blocked and quarantined by local antivirus.", Color.FromRgb(0xE0, 0x8B, 0x8B)),
-            _ => ("Unscanned", "Local antivirus scanner was unavailable; file was not scanned.", Color.FromRgb(0xE0, 0xB8, 0x70))
+            AvScanOutcome.Clean => ("Clean", "Scanned locally with Windows Defender (no threats detected).", successBrush),
+            AvScanOutcome.ThreatQuarantined => ("Quarantined", "Blocked and quarantined by local antivirus.", errorBrush),
+            _ => ("Unscanned", "Local antivirus scanner was unavailable; file was not scanned.", warningBrush)
         };
 
         var isSelected = _selectedIds.Contains(e.Id);
@@ -720,9 +729,9 @@ public partial class MainWindow : Window
             PrimaryActionText: "Set as Wallpaper",
             PlaceholderLabel: thumb is null && e.IsVideo ? "Video" : string.Empty,
             PreviewMenuVisibility: Visibility.Visible,
-            ScanDotBrush: new SolidColorBrush(scanColor),
+            ScanDotBrush: scanBrush,
             CardBorderBrush: isSelected ? accentBrush : borderBrush,
-            CardBackground: isSelected ? hoverBrush : cardBrush,
+            CardBackground: isSelected ? selectedBrush : cardBrush,
             Thumbnail: thumb);
     }
 
