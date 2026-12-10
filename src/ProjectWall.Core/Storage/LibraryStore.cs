@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace ProjectWall.Core.Storage;
@@ -22,62 +24,147 @@ public sealed record LibraryEntry(
     int Width = 0,
     int Height = 0);
 
-public sealed class LibraryStore
+public sealed class LibraryStore : IDisposable
 {
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _filePath;
+    private readonly Mutex _crossProcessMutex;
+    private readonly Lock _inProcessLock = new();
     private List<LibraryEntry> _entries = [];
+    private bool _disposed;
 
-    public IReadOnlyList<LibraryEntry> Entries => _entries;
+    public IReadOnlyList<LibraryEntry> Entries
+    {
+        get
+        {
+            lock (_inProcessLock)
+            {
+                return _entries.ToList();
+            }
+        }
+    }
 
     public LibraryStore(AppPaths paths)
     {
         paths.EnsureDirectoriesExist();
         _filePath = Path.Combine(paths.ConfigDir, "library.json");
+        var keyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_filePath.ToLowerInvariant())))[..16];
+        _crossProcessMutex = new Mutex(false, $@"Local\ProjectWall.LibraryStore.{keyHash}");
         Load();
     }
 
     public void Load()
     {
-        try
+        WithCrossProcessLock(() =>
         {
-            if (!File.Exists(_filePath))
-            {
-                _entries = [];
-                return;
-            }
+            _entries = ReadEntriesFromDisk();
+        });
+    }
 
-            var json = File.ReadAllText(_filePath);
-            _entries = JsonSerializer.Deserialize<List<LibraryEntry>>(json) ?? [];
-        }
-        catch
+    public bool ContainsSha256(string sha256)
+    {
+        var found = false;
+        WithCrossProcessLock(() =>
         {
-            _entries = [];
-        }
+            _entries = ReadEntriesFromDisk();
+            found = _entries.Any(e => string.Equals(e.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
+        });
+        return found;
     }
 
     public void AddOrUpdate(LibraryEntry entry)
     {
-        _entries.RemoveAll(e => string.Equals(e.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase));
-        _entries.Insert(0, entry);
-        Save();
+        WithCrossProcessLock(() =>
+        {
+            var latest = ReadEntriesFromDisk();
+            latest.RemoveAll(e => string.Equals(e.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase));
+            latest.Insert(0, entry);
+            WriteEntriesToDisk(latest);
+            _entries = latest;
+        });
     }
 
     public void Remove(string id)
     {
-        _entries.RemoveAll(e => string.Equals(e.Id, id, StringComparison.Ordinal));
-        Save();
+        WithCrossProcessLock(() =>
+        {
+            var latest = ReadEntriesFromDisk();
+            latest.RemoveAll(e => string.Equals(e.Id, id, StringComparison.Ordinal));
+            WriteEntriesToDisk(latest);
+            _entries = latest;
+        });
     }
 
     public void RemoveFolder(string folderName)
     {
-        _entries.RemoveAll(e => string.Equals(e.FolderName, folderName, StringComparison.OrdinalIgnoreCase));
-        Save();
+        WithCrossProcessLock(() =>
+        {
+            var latest = ReadEntriesFromDisk();
+            latest.RemoveAll(e => string.Equals(e.FolderName, folderName, StringComparison.OrdinalIgnoreCase));
+            WriteEntriesToDisk(latest);
+            _entries = latest;
+        });
     }
 
-    private void Save()
+    private void WithCrossProcessLock(Action action)
     {
-        var tmp = _filePath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true }));
+        lock (_inProcessLock)
+        {
+            var acquired = false;
+            try
+            {
+                acquired = _crossProcessMutex.WaitOne(TimeSpan.FromSeconds(5));
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            try
+            {
+                action();
+            }
+            finally
+            {
+                if (acquired)
+                {
+                    try { _crossProcessMutex.ReleaseMutex(); } catch { }
+                }
+            }
+        }
+    }
+
+    private List<LibraryEntry> ReadEntriesFromDisk()
+    {
+        try
+        {
+            if (!File.Exists(_filePath))
+                return [];
+
+            using var fs = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var sr = new StreamReader(fs);
+            var json = sr.ReadToEnd();
+            return JsonSerializer.Deserialize<List<LibraryEntry>>(json) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private void WriteEntriesToDisk(List<LibraryEntry> entries)
+    {
+        var tmp = $"{_filePath}.{Guid.NewGuid():N}.tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(entries, JsonOptions));
         File.Move(tmp, _filePath, overwrite: true);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _crossProcessMutex.Dispose();
     }
 }

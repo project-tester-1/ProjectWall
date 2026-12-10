@@ -29,6 +29,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _pauseMenuItem;
     private readonly ToolStripMenuItem _physicsMenuItem;
+    private readonly ToolStripMenuItem _desktopIconsMenuItem;
     private readonly System.Windows.Forms.Timer _frameTimer;
     private readonly System.Windows.Forms.Timer _playlistTimer;
     private readonly List<(DesktopHostWindow Host, D3D11Presenter Presenter)> _outputs = [];
@@ -90,6 +91,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var openUiItem = new ToolStripMenuItem("Open ProjectWall", null, (_, _) => LaunchSettingsUi());
         _pauseMenuItem = new ToolStripMenuItem("Pause", null, (_, _) => ToggleUserPause());
         _physicsMenuItem = new ToolStripMenuItem(_physicsEnabled ? "Desktop Physics: On" : "Desktop Physics: Off", null, (_, _) => TogglePhysics());
+        _desktopIconsMenuItem = new ToolStripMenuItem(_settings.ShowDesktopIcons ? "Desktop Icons: Shown" : "Desktop Icons: Hidden", null, (_, _) => ToggleDesktopIcons());
         var openItem = new ToolStripMenuItem("Set Local Wallpaper...", null, (_, _) => PromptOpenWallpaper());
         var testWatchdogItem = new ToolStripMenuItem("Test Watchdog Fallback", null, (_, _) => TriggerStaticFallback("Simulated watchdog RAM cap reached."));
         var exitItem = new ToolStripMenuItem("Quit ProjectWall", null, (_, _) => ExitThread());
@@ -99,6 +101,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pauseMenuItem);
         menu.Items.Add(_physicsMenuItem);
+        menu.Items.Add(_desktopIconsMenuItem);
         menu.Items.Add(openItem);
         menu.Items.Add(testWatchdogItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -159,12 +162,30 @@ internal sealed class TrayApplicationContext : ApplicationContext
             DesktopFallback.ApplyStaticFallback(fallbackPath);
             _trayIcon.ShowBalloonTip(4000, AppDefaults.TemporaryName, "Safe Static Mode active after repeated restarts.", ToolTipIcon.Warning);
         }
+        else if (!string.IsNullOrWhiteSpace(initialWallpaperPath) && File.Exists(initialWallpaperPath))
+        {
+            LoadWallpaper(initialWallpaperPath, _settings.ActiveMonitorIndex);
+        }
         else if (!string.IsNullOrWhiteSpace(startWallpaper) && File.Exists(startWallpaper))
         {
-            LoadWallpaper(startWallpaper);
+            var check = WallpaperValidator.ValidateFile(startWallpaper);
+            if (check.IsValid && (check.IsVideo || _physicsEnabled))
+            {
+                LoadWallpaper(startWallpaper, _settings.ActiveMonitorIndex);
+            }
+            else if (check.IsValid && _settings.PerMonitorStaticWallpapers.Count > 0)
+            {
+                foreach (var kv in _settings.PerMonitorStaticWallpapers)
+                {
+                    if (File.Exists(kv.Value))
+                        DesktopWallpaperCom.SetStaticWallpaperForMonitor(kv.Key, kv.Value, _settings.FitMode);
+                }
+            }
         }
 
         UpdatePlaybackState();
+        if (!_settings.ShowDesktopIcons)
+            DesktopIconsHelper.SetDesktopIconsVisible(false);
         ResourceWatchdog.TrimProcessMemory();
     }
 
@@ -256,6 +277,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return new IpcResponse(true, JsonSerializer.Serialize(diag));
         }
 
+        if (request.Command == IpcCommandType.Shutdown)
+        {
+            _uiSyncContext.Post(_ => ExitThread(), null);
+            return new IpcResponse(true, "Shutting down.");
+        }
+
         var tcs = new TaskCompletionSource<IpcResponse>();
         _uiSyncContext.Post(_ =>
         {
@@ -286,17 +313,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
                         UpdatePlaybackState();
                         tcs.SetResult(new IpcResponse(true, $"Physics={_physicsEnabled}"));
                         break;
+                    case IpcCommandType.SetDesktopIconsVisible:
+                        var showIcons = string.Equals(request.Payload, "true", StringComparison.OrdinalIgnoreCase);
+                        SetDesktopIconsState(showIcons);
+                        tcs.SetResult(new IpcResponse(true, showIcons ? "Desktop icons shown." : "Desktop icons hidden."));
+                        break;
                     case IpcCommandType.ReloadSettings:
                         ReloadSettingsFromDisk();
                         tcs.SetResult(new IpcResponse(true, "Settings reloaded."));
-                        break;
-                    case IpcCommandType.GetStatus:
-                        var status = _safeModeStopped ? "SafeFallback" : _userPaused ? "Paused" : "Active";
-                        tcs.SetResult(new IpcResponse(true, status));
-                        break;
-                    case IpcCommandType.Shutdown:
-                        tcs.SetResult(new IpcResponse(true, "Shutting down."));
-                        ExitThread();
                         break;
                     default:
                         tcs.SetResult(new IpcResponse(false, "Unknown command."));
@@ -309,7 +333,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
             }
         }, null);
 
-        return tcs.Task.GetAwaiter().GetResult();
+        return tcs.Task.Wait(TimeSpan.FromSeconds(3))
+            ? tcs.Task.Result
+            : new IpcResponse(false, "Renderer UI thread timed out.");
     }
 
     private void ReloadSettingsFromDisk()
@@ -318,6 +344,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _settings = AppSettings.Load(_paths);
         _physicsEnabled = _settings.DesktopPhysicsEnabled;
         _physicsMenuItem.Text = _physicsEnabled ? "Desktop Physics: On" : "Desktop Physics: Off";
+        _desktopIconsMenuItem.Text = _settings.ShowDesktopIcons ? "Desktop Icons: Shown" : "Desktop Icons: Hidden";
+        DesktopIconsHelper.SetDesktopIconsVisible(_settings.ShowDesktopIcons);
         _systemMonitor.SetPauseOnBattery(_settings.PauseOnBattery);
         _folderWatcher.UpdateFolders(_settings.WatchedFolders);
         StartupManager.ApplyStartupSetting(_paths, _settings.StartWithWindows, Environment.ProcessPath ?? string.Empty);
@@ -336,6 +364,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         UpdatePlaybackState();
+        if (!_settings.ShowDesktopIcons)
+            DesktopIconsHelper.SetDesktopIconsVisible(false);
         ResourceWatchdog.TrimProcessMemory();
     }
 
@@ -419,6 +449,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 }
 
                 _settings.ActiveWallpaperPath = filePath;
+                _settings.ActiveMonitorIndex = monitorIndex;
+                _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+                _settings.PerMonitorStaticWallpapers[monitorIndex] = filePath;
                 _settings.Save(_paths);
                 UpdatePlaybackState();
                 ResourceWatchdog.TrimProcessMemory();
@@ -447,6 +480,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             }
 
             _settings.ActiveWallpaperPath = filePath;
+            _settings.ActiveMonitorIndex = monitorIndex;
+            _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
             _settings.Save(_paths);
 
             var fpsCap = Math.Clamp(_settings.FpsCap, 5, 120);
@@ -511,7 +546,23 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _userPaused = !_userPaused;
         _pauseMenuItem.Text = _userPaused ? "Resume" : "Pause";
         UpdatePlaybackState();
+        if (!_settings.ShowDesktopIcons)
+            DesktopIconsHelper.SetDesktopIconsVisible(false);
         ResourceWatchdog.TrimProcessMemory();
+    }
+
+    private void ToggleDesktopIcons()
+    {
+        SetDesktopIconsState(!_settings.ShowDesktopIcons);
+    }
+
+    private void SetDesktopIconsState(bool visible)
+    {
+        _settings.ShowDesktopIcons = visible;
+        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+        _settings.Save(_paths);
+        _desktopIconsMenuItem.Text = visible ? "Desktop Icons: Shown" : "Desktop Icons: Hidden";
+        DesktopIconsHelper.SetDesktopIconsVisible(visible);
     }
 
     private void TogglePhysics()
@@ -543,6 +594,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         UpdatePlaybackState();
+        if (!_settings.ShowDesktopIcons)
+            DesktopIconsHelper.SetDesktopIconsVisible(false);
         ResourceWatchdog.TrimProcessMemory();
     }
 
@@ -785,6 +838,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        if (!_settings.ShowDesktopIcons)
+            DesktopIconsHelper.SetDesktopIconsVisible(true);
+
+        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+        _settings.Save(_paths);
         _crashGuard.MarkCleanExit();
         DisposeResources();
         base.ExitThreadCore();

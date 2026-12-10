@@ -54,7 +54,8 @@ public sealed class FolderWatcherService : IDisposable
             if (_disposed || !File.Exists(e.FullPath))
                 return;
 
-            var result = WallpaperImporter.ImportFile(e.FullPath, _paths, _store);
+            var allowUnscanned = AppSettings.Load(_paths).AllowUnscannedImports;
+            var result = WallpaperImporter.ImportFile(e.FullPath, _paths, _store, allowUnscannedImports: allowUnscanned);
             FileImported?.Invoke(result);
         });
     }

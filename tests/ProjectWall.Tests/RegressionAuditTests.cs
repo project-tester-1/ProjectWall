@@ -78,11 +78,16 @@ public class RegressionAuditTests : IDisposable
         var localAppData = Path.Combine(_tempDir, "local");
         var paths = new AppPaths(baseDir, localAppData);
 
+        var now = DateTimeOffset.UtcNow;
         var settings = new AppSettings
         {
             FitMode = WallpaperFitMode.Fit,
             HasAskedClosePreference = true,
-            CloseToTrayOnExit = false
+            CloseToTrayOnExit = false,
+            ActiveWallpaperPath = "wall_01.mp4",
+            ActiveMonitorIndex = 1,
+            LastModifiedUtc = now,
+            PerMonitorStaticWallpapers = new Dictionary<int, string> { [0] = "a.png", [1] = "b.png" }
         };
         settings.Save(paths);
 
@@ -90,6 +95,10 @@ public class RegressionAuditTests : IDisposable
         Assert.Equal(WallpaperFitMode.Fit, loaded.FitMode);
         Assert.True(loaded.HasAskedClosePreference);
         Assert.False(loaded.CloseToTrayOnExit);
+        Assert.Equal("wall_01.mp4", loaded.ActiveWallpaperPath);
+        Assert.Equal(1, loaded.ActiveMonitorIndex);
+        Assert.Equal(now, loaded.LastModifiedUtc);
+        Assert.Equal("b.png", loaded.PerMonitorStaticWallpapers[1]);
     }
 
     [Fact]

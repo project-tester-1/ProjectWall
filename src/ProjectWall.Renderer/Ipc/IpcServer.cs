@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Text;
 using System.Text.Json;
 using ProjectWall.Core.Ipc;
 
@@ -8,6 +10,7 @@ internal sealed class IpcServer : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Func<IpcRequest, IpcResponse> _handler;
     private readonly Task _listenTask;
+    private bool _disposed;
 
     public IpcServer(Func<IpcRequest, IpcResponse> handler)
     {
@@ -24,20 +27,36 @@ internal sealed class IpcServer : IDisposable
                 await using var server = IpcProtocol.CreateUserScopedServer();
                 await server.WaitForConnectionAsync(_cts.Token);
 
-                using var reader = new StreamReader(server, leaveOpen: true);
-                using var writer = new StreamWriter(server, leaveOpen: true) { AutoFlush = true };
+                var (tooLarge, line) = await ReadBoundedLineAsync(server, IpcProtocol.MaxRequestBytes, _cts.Token);
+                using var writer = new StreamWriter(server, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
 
-                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-                readCts.CancelAfter(TimeSpan.FromSeconds(3));
-                var line = await reader.ReadLineAsync(readCts.Token);
+                if (tooLarge)
+                {
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new IpcResponse(false, "IPC request exceeds maximum size.")));
+                    continue;
+                }
+
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
 
-                var request = JsonSerializer.Deserialize<IpcRequest>(line);
-                var response = request is not null
-                    ? _handler(request)
-                    : new IpcResponse(false, "Malformed IPC request.");
+                IpcRequest? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<IpcRequest>(line);
+                }
+                catch
+                {
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new IpcResponse(false, "Malformed IPC JSON.")));
+                    continue;
+                }
 
+                if (!IpcProtocol.TryValidateRequest(request, out var validationError))
+                {
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new IpcResponse(false, validationError)));
+                    continue;
+                }
+
+                var response = _handler(request!);
                 await writer.WriteLineAsync(JsonSerializer.Serialize(response));
             }
             catch (OperationCanceledException)
@@ -46,13 +65,48 @@ internal sealed class IpcServer : IDisposable
             }
             catch
             {
-                await Task.Delay(250, _cts.Token).ConfigureAwait(false);
+                try { await Task.Delay(200, _cts.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
             }
         }
     }
 
+    private static async Task<(bool TooLarge, string? Line)> ReadBoundedLineAsync(
+        NamedPipeServerStream server,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readCts.CancelAfter(TimeSpan.FromSeconds(3));
+
+        var buffer = new byte[maxBytes + 1];
+        var total = 0;
+        while (total < buffer.Length)
+        {
+            var read = await server.ReadAsync(buffer.AsMemory(total, buffer.Length - total), readCts.Token);
+            if (read == 0)
+                break;
+
+            for (var i = total; i < total + read; i++)
+            {
+                if (buffer[i] == (byte)'\n')
+                    return (false, Encoding.UTF8.GetString(buffer, 0, i).TrimEnd('\r'));
+            }
+
+            total += read;
+            if (total > maxBytes)
+                return (true, null);
+        }
+
+        return total == 0 ? (false, null) : (false, Encoding.UTF8.GetString(buffer, 0, total).TrimEnd('\r'));
+    }
+
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
         _cts.Cancel();
         try { _listenTask.Wait(500); } catch { }
         _cts.Dispose();

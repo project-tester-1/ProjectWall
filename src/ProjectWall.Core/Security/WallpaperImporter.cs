@@ -17,56 +17,125 @@ public static class WallpaperImporter
         AppPaths paths,
         LibraryStore store,
         Func<string, MalwareScanResult>? scannerOverride = null,
-        string? folderName = null)
+        string? folderName = null,
+        bool allowUnscannedImports = false)
     {
         paths.EnsureDirectoriesExist();
 
-        var validation = WallpaperValidator.ValidateFile(sourcePath);
-        if (!validation.IsValid)
-            return new ImportResult(false, validation.Reason);
+        var pathCheck = WallpaperValidator.ValidateSourcePath(sourcePath);
+        if (!pathCheck.IsValid)
+            return new ImportResult(false, pathCheck.Reason);
 
-        var canonicalPath = Path.GetFullPath(sourcePath);
-        var sha256 = ComputeSha256(canonicalPath);
+        var canonicalSource = Path.GetFullPath(sourcePath);
+        var ext = Path.GetExtension(canonicalSource).ToLowerInvariant();
+        var stagedPath = Path.Combine(paths.StagingDir, $"{Guid.NewGuid():N}.tmp");
 
-        if (store.Entries.Any(e => string.Equals(e.Sha256, sha256, StringComparison.OrdinalIgnoreCase)))
-            return new ImportResult(false, "Duplicate file already in library.", IsDuplicate: true);
-
-        var fileSizeBytes = new FileInfo(canonicalPath).Length;
-        var (width, height) = validation.IsVideo ? (0, 0) : TryReadImageDimensions(canonicalPath);
-
-        var scan = (scannerOverride ?? LocalMalwareScanner.ScanFile)(canonicalPath);
-        LogSecurityEvent(paths, sha256, scan);
-
-        if (scan.Outcome == AvScanOutcome.ThreatQuarantined)
+        try
         {
-            var quarantinePath = Path.Combine(paths.QuarantineDir, $"{sha256}.quarantine");
-            File.Copy(canonicalPath, quarantinePath, overwrite: true);
-            return new ImportResult(false, $"Blocked and quarantined: {scan.Message}");
+            if (!CopyToStagingWithLimit(canonicalSource, stagedPath, WallpaperValidator.DefaultMaxFileSizeBytes, out var fileSizeBytes, out var copyError))
+                return new ImportResult(false, copyError);
+
+            // All validation, hashing, scanning, and promotion operate strictly on the staged bytes.
+            var contentCheck = WallpaperValidator.ValidateFile(stagedPath, expectedExtensionOverride: ext);
+            if (!contentCheck.IsValid)
+                return new ImportResult(false, contentCheck.Reason);
+
+            var sha256 = ComputeSha256(stagedPath);
+            if (store.ContainsSha256(sha256))
+                return new ImportResult(false, "Duplicate file already in library.", IsDuplicate: true);
+
+            var (width, height) = contentCheck.IsVideo ? (0, 0) : TryReadImageDimensions(stagedPath);
+            var scan = (scannerOverride ?? LocalMalwareScanner.ScanFile)(stagedPath);
+            LogSecurityEvent(paths, sha256, scan);
+
+            if (scan.Outcome == AvScanOutcome.ThreatQuarantined)
+            {
+                var quarantinePath = Path.Combine(paths.QuarantineDir, $"{sha256}.quarantine");
+                File.Move(stagedPath, quarantinePath, overwrite: true);
+                return new ImportResult(false, $"Blocked and quarantined: {scan.Message}");
+            }
+
+            if (scan.Outcome == AvScanOutcome.ScannerUnavailable && !allowUnscannedImports)
+            {
+                return new ImportResult(false, $"Blocked: {scan.Message}");
+            }
+
+            var id = sha256[..16];
+            var safeBase = SanitizeFileName(Path.GetFileNameWithoutExtension(canonicalSource));
+            var storedPath = Path.Combine(paths.LibraryDir, $"{id}_{safeBase}{ext}");
+
+            if (!File.Exists(storedPath))
+                File.Move(stagedPath, storedPath, overwrite: false);
+
+            var entry = new LibraryEntry(
+                id,
+                Path.GetFileName(canonicalSource),
+                storedPath,
+                sha256,
+                contentCheck.IsVideo,
+                scan.Outcome,
+                DateTimeOffset.UtcNow,
+                folderName,
+                fileSizeBytes,
+                width,
+                height);
+
+            store.AddOrUpdate(entry);
+            return new ImportResult(true, scan.Message, entry);
         }
+        finally
+        {
+            try
+            {
+                if (File.Exists(stagedPath))
+                    File.Delete(stagedPath);
+            }
+            catch
+            {
+            }
+        }
+    }
 
-        var ext = Path.GetExtension(canonicalPath).ToLowerInvariant();
-        var id = sha256[..16];
-        var safeBase = SanitizeFileName(Path.GetFileNameWithoutExtension(canonicalPath));
-        var storedPath = Path.Combine(paths.LibraryDir, $"{id}_{safeBase}{ext}");
+    private static bool CopyToStagingWithLimit(
+        string sourcePath,
+        string stagedPath,
+        long maxBytes,
+        out long totalBytes,
+        out string error)
+    {
+        totalBytes = 0;
+        error = string.Empty;
+        try
+        {
+            using var src = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var dst = new FileStream(stagedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 
-        if (!File.Exists(storedPath))
-            File.Copy(canonicalPath, storedPath, overwrite: false);
+            var buffer = new byte[81920];
+            int read;
+            while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                totalBytes += read;
+                if (totalBytes > maxBytes)
+                {
+                    error = $"File exceeds {maxBytes / (1024 * 1024)} MB limit.";
+                    return false;
+                }
+                dst.Write(buffer, 0, read);
+            }
 
-        var entry = new LibraryEntry(
-            id,
-            Path.GetFileName(canonicalPath),
-            storedPath,
-            sha256,
-            validation.IsVideo,
-            scan.Outcome,
-            DateTimeOffset.UtcNow,
-            folderName,
-            fileSizeBytes,
-            width,
-            height);
+            if (totalBytes <= 0)
+            {
+                error = "File is empty.";
+                return false;
+            }
 
-        store.AddOrUpdate(entry);
-        return new ImportResult(true, scan.Message, entry);
+            return true;
+        }
+        catch (Exception)
+        {
+            error = "Unable to stage source file for validation.";
+            return false;
+        }
     }
 
     public static (int Width, int Height) TryReadImageDimensions(string filePath)

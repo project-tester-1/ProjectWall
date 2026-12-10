@@ -31,12 +31,17 @@ public sealed class AppSettings
     public MultiMonitorMode MonitorMode { get; set; } = MultiMonitorMode.PrimaryOnly;
     public WallpaperFitMode FitMode { get; set; } = WallpaperFitMode.Fill;
     public string? ActiveWallpaperPath { get; set; }
+    public int ActiveMonitorIndex { get; set; } = -1;
+    public DateTimeOffset? LastModifiedUtc { get; set; }
+    public Dictionary<int, string> PerMonitorStaticWallpapers { get; set; } = [];
     public List<string> WatchedFolders { get; set; } = [];
     public bool PlaylistEnabled { get; set; }
     public int PlaylistIntervalMinutes { get; set; } = 15;
     public bool PlaylistShuffle { get; set; }
     public bool HasAskedClosePreference { get; set; }
     public bool CloseToTrayOnExit { get; set; } = true;
+    public bool AllowUnscannedImports { get; set; } = false;
+    public bool ShowDesktopIcons { get; set; } = true;
 
     public static AppSettings Load(AppPaths paths)
     {

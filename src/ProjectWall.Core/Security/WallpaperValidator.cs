@@ -39,7 +39,7 @@ public static class WallpaperValidator
         ".reg", ".com", ".pif", ".cpl", ".svg", ".html", ".htm"
     };
 
-    public static ValidationResult ValidateFile(string rawPath, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
+    public static ValidationResult ValidateSourcePath(string rawPath, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
     {
         if (string.IsNullOrWhiteSpace(rawPath) || rawPath.IndexOf('\0') >= 0)
             return new ValidationResult(ValidationStatus.InvalidPath, "Path is empty or contains invalid characters.");
@@ -65,12 +65,12 @@ public static class WallpaperValidator
         if (!File.Exists(fullPath))
             return new ValidationResult(ValidationStatus.InvalidPath, "File does not exist.");
 
+        if (HasReparsePointInHierarchy(fullPath))
+            return new ValidationResult(ValidationStatus.InvalidPath, "Symbolic links, junctions, and reparse points are not permitted.");
+
         try
         {
             var info = new FileInfo(fullPath);
-            if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
-                return new ValidationResult(ValidationStatus.InvalidPath, "Symbolic links and reparse points are not permitted.");
-
             if (info.Length <= 0)
                 return new ValidationResult(ValidationStatus.UnsupportedFormat, "File is empty.");
 
@@ -86,10 +86,24 @@ public static class WallpaperValidator
         if (string.IsNullOrEmpty(ext) || DangerousExtensions.Contains(ext))
             return new ValidationResult(ValidationStatus.BlockedExtension, $"Extension '{ext}' is blocked.");
 
-        var isImage = ImageExtensions.Contains(ext);
-        var isVideo = VideoExtensions.Contains(ext);
-        if (!isImage && !isVideo)
+        if (!ImageExtensions.Contains(ext) && !VideoExtensions.Contains(ext))
             return new ValidationResult(ValidationStatus.UnsupportedFormat, $"Extension '{ext}' is not supported.");
+
+        return new ValidationResult(ValidationStatus.Valid, "Path validated.", VideoExtensions.Contains(ext));
+    }
+
+    public static ValidationResult ValidateFile(
+        string rawPath,
+        long maxFileSizeBytes = DefaultMaxFileSizeBytes,
+        string? expectedExtensionOverride = null)
+    {
+        var pathResult = ValidateSourcePathForContent(rawPath, maxFileSizeBytes, expectedExtensionOverride);
+        if (!pathResult.IsValid)
+            return pathResult;
+
+        var fullPath = Path.GetFullPath(rawPath);
+        var ext = expectedExtensionOverride ?? Path.GetExtension(fullPath);
+        var isVideo = VideoExtensions.Contains(ext);
 
         Span<byte> header = stackalloc byte[16];
         int bytesRead;
@@ -129,6 +143,68 @@ public static class WallpaperValidator
         return matches
             ? new ValidationResult(ValidationStatus.Valid, "Validated.", isVideo)
             : new ValidationResult(ValidationStatus.SignatureMismatch, $"File signature does not match '{ext}'.");
+    }
+
+    private static ValidationResult ValidateSourcePathForContent(
+        string rawPath,
+        long maxFileSizeBytes,
+        string? expectedExtensionOverride)
+    {
+        if (expectedExtensionOverride is null)
+            return ValidateSourcePath(rawPath, maxFileSizeBytes);
+
+        if (string.IsNullOrWhiteSpace(rawPath) || rawPath.IndexOf('\0') >= 0)
+            return new ValidationResult(ValidationStatus.InvalidPath, "Path is empty or contains invalid characters.");
+
+        var fullPath = Path.GetFullPath(rawPath);
+        if (!File.Exists(fullPath))
+            return new ValidationResult(ValidationStatus.InvalidPath, "File does not exist.");
+
+        if (HasReparsePointInHierarchy(fullPath))
+            return new ValidationResult(ValidationStatus.InvalidPath, "Symbolic links, junctions, and reparse points are not permitted.");
+
+        var info = new FileInfo(fullPath);
+        if (info.Length <= 0)
+            return new ValidationResult(ValidationStatus.UnsupportedFormat, "File is empty.");
+        if (info.Length > maxFileSizeBytes)
+            return new ValidationResult(ValidationStatus.FileTooLarge, $"File exceeds {maxFileSizeBytes / (1024 * 1024)} MB limit.");
+
+        if (string.IsNullOrEmpty(expectedExtensionOverride) || DangerousExtensions.Contains(expectedExtensionOverride))
+            return new ValidationResult(ValidationStatus.BlockedExtension, $"Extension '{expectedExtensionOverride}' is blocked.");
+
+        var isImage = ImageExtensions.Contains(expectedExtensionOverride);
+        var isVideo = VideoExtensions.Contains(expectedExtensionOverride);
+        if (!isImage && !isVideo)
+            return new ValidationResult(ValidationStatus.UnsupportedFormat, $"Extension '{expectedExtensionOverride}' is not supported.");
+
+        return new ValidationResult(ValidationStatus.Valid, "Path validated.", isVideo);
+    }
+
+    public static bool HasReparsePointInHierarchy(string fullPath)
+    {
+        try
+        {
+            var leafAttrs = File.GetAttributes(fullPath);
+            if ((leafAttrs & FileAttributes.ReparsePoint) != 0)
+                return true;
+
+            var root = Path.GetPathRoot(fullPath);
+            var dir = Path.GetDirectoryName(fullPath);
+            while (!string.IsNullOrEmpty(dir) && !string.Equals(dir, root, StringComparison.OrdinalIgnoreCase))
+            {
+                var dirAttrs = File.GetAttributes(dir);
+                if ((dirAttrs & FileAttributes.ReparsePoint) != 0)
+                    return true;
+
+                dir = Path.GetDirectoryName(dir);
+            }
+        }
+        catch
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static bool IsIsoBmff(ReadOnlySpan<byte> header)

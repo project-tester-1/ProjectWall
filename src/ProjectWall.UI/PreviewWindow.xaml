@@ -26,7 +26,8 @@
                 Margin="0,0,0,12">
             <Grid>
                 <Image x:Name="PreviewImage" Stretch="Uniform" Visibility="Collapsed" />
-                <MediaElement x:Name="PreviewVideo" LoadedBehavior="Manual" UnloadedBehavior="Close" Stretch="Uniform" Visibility="Collapsed" IsMuted="True" MediaEnded="OnVideoEnded" />
+                <MediaElement x:Name="PreviewVideo" LoadedBehavior="Manual" UnloadedBehavior="Close" Stretch="Uniform" Visibility="Collapsed" IsMuted="True" MediaEnded="OnVideoEnded" MediaFailed="OnVideoFailed" />
+                <TextBlock x:Name="PreviewFallbackText" Text="Preview unavailable for this media format." Visibility="Collapsed" Foreground="{StaticResource SecondaryTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
         </Border>
 

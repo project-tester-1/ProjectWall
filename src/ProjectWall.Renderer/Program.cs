@@ -19,11 +19,32 @@ internal static class Program
             return;
         }
 
-        ApplicationConfiguration.Initialize();
         var paths = new AppPaths();
-        var initialPath = args.Length > 0 ? args[0] : null;
-        using var context = new TrayApplicationContext(paths, initialPath);
-        Application.Run(context);
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            var initialPath = args.Length > 0 ? args[0] : null;
+            using var context = new TrayApplicationContext(paths, initialPath);
+            Application.Run(context);
+        }
+        catch (Exception ex)
+        {
+            LogFatalStartup(paths, ex);
+        }
+    }
+
+    private static void LogFatalStartup(AppPaths paths, Exception ex)
+    {
+        try
+        {
+            paths.EnsureDirectoriesExist();
+            var logFile = Path.Combine(paths.LogsDir, "renderer_startup.log");
+            var line = $"{DateTimeOffset.UtcNow:O} {ex.GetType().Name}: {ex.Message}{Environment.NewLine}";
+            File.AppendAllText(logFile, line);
+        }
+        catch
+        {
+        }
     }
 
     private static void LaunchUiIfPresent()

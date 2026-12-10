@@ -85,7 +85,7 @@ public partial class MainWindow : Window
         Loaded += (_, _) => _ = EnsureRendererRunningOnStartupAsync();
     }
 
-    private async void OnWindowClosing(object? sender, CancelEventArgs e)
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
         if (!_settings.HasAskedClosePreference)
         {
@@ -110,9 +110,18 @@ public partial class MainWindow : Window
             _settings.Save(_paths);
         }
 
+        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+        _settings.Save(_paths);
+
         if (!_settings.CloseToTrayOnExit)
         {
-            await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.Shutdown));
+            try
+            {
+                Task.Run(() => IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.Shutdown))).Wait(800);
+            }
+            catch
+            {
+            }
         }
     }
 
@@ -254,18 +263,65 @@ public partial class MainWindow : Window
         }
     }
 
+    private static List<Process> FindOwnRendererProcesses()
+    {
+        var currentSession = Process.GetCurrentProcess().SessionId;
+        var expectedExe = FindCompanionExe("ProjectWall.Renderer", "ProjectWall.Renderer.exe");
+        var matches = new List<Process>();
+
+        foreach (var proc in Process.GetProcessesByName("ProjectWall.Renderer"))
+        {
+            if (proc.SessionId != currentSession)
+            {
+                proc.Dispose();
+                continue;
+            }
+
+            if (expectedExe is not null)
+            {
+                try
+                {
+                    var actualPath = proc.MainModule?.FileName;
+                    if (!string.IsNullOrEmpty(actualPath) &&
+                        !string.Equals(Path.GetFullPath(actualPath), Path.GetFullPath(expectedExe), StringComparison.OrdinalIgnoreCase))
+                    {
+                        proc.Dispose();
+                        continue;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            matches.Add(proc);
+        }
+
+        return matches;
+    }
+
     private async void OnStopRendererClick(object sender, RoutedEventArgs e)
     {
         DashStopBtn.IsEnabled = false;
         var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.Shutdown));
-        if (!resp.Ok)
+        if (resp.Ok)
         {
-            foreach (var proc in Process.GetProcessesByName("ProjectWall.Renderer"))
+            for (var i = 0; i < 8; i++)
             {
-                try { proc.Kill(); } catch { }
+                var procs = FindOwnRendererProcesses();
+                var alive = procs.Count > 0;
+                foreach (var p in procs) p.Dispose();
+                if (!alive) break;
+                await Task.Delay(150);
             }
         }
-        await Task.Delay(250);
+
+        foreach (var proc in FindOwnRendererProcesses())
+        {
+            try { proc.Kill(); } catch { }
+            finally { proc.Dispose(); }
+        }
+
         await RefreshStatusOnlyAsync();
         await RefreshSystemDashboardAsync();
         FooterMessageText.Text = "Renderer stopped.";
@@ -281,7 +337,10 @@ public partial class MainWindow : Window
 
     private async Task RefreshSystemDashboardAsync()
     {
-        var isProcessRunning = Process.GetProcessesByName("ProjectWall.Renderer").Length > 0;
+        var ownProcs = FindOwnRendererProcesses();
+        var isProcessRunning = ownProcs.Count > 0;
+        foreach (var p in ownProcs) p.Dispose();
+
         var diagResp = isProcessRunning
             ? await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetDiagnostics))
             : new IpcResponse(false, "Stopped");
@@ -417,7 +476,10 @@ public partial class MainWindow : Window
         }
         else
         {
-            var isRunning = Process.GetProcessesByName("ProjectWall.Renderer").Length > 0;
+            var ownProcs = FindOwnRendererProcesses();
+            var isRunning = ownProcs.Count > 0;
+            foreach (var p in ownProcs) p.Dispose();
+
             StatusSubtitle.Text = _isStartingRenderer ? "Starting..." : isRunning ? "Unresponsive" : "Stopped";
             RendererDot.Fill = isRunning
                 ? (Brush)FindResource("DangerTextBrush")
@@ -438,9 +500,12 @@ public partial class MainWindow : Window
         GpuPauseBox.Text = _settings.GpuPausePercent.ToString("0");
         GpuResumeBox.Text = _settings.GpuResumePercent.ToString("0");
         PhysicsEnabledBox.IsChecked = _settings.DesktopPhysicsEnabled;
+        ShowDesktopIconsBox.IsChecked = _settings.ShowDesktopIcons;
+        DesktopIconsToggleBtn.Content = _settings.ShowDesktopIcons ? "Hide Icons" : "Show Icons";
         PauseOnBatteryBox.IsChecked = _settings.PauseOnBattery;
         StartWithWindowsBox.IsChecked = _settings.StartWithWindows;
         CloseToTrayBox.IsChecked = _settings.CloseToTrayOnExit;
+        AllowUnscannedImportsBox.IsChecked = _settings.AllowUnscannedImports;
         MonitorModeCombo.SelectedItem = _settings.MonitorMode;
         PlaylistEnabledBox.IsChecked = _settings.PlaylistEnabled;
         PlaylistShuffleBox.IsChecked = _settings.PlaylistShuffle;
@@ -522,6 +587,7 @@ public partial class MainWindow : Window
                             PrimaryActionText: "Open",
                             PlaceholderLabel: $"Folder ({g.Count()})",
                             PreviewMenuVisibility: Visibility.Collapsed,
+                            ScanDotBrush: new SolidColorBrush(Color.FromRgb(0x7F, 0xC8, 0x9B)),
                             CardBorderBrush: isSelected ? accentBrush : borderBrush,
                             CardBackground: isSelected ? hoverBrush : cardBrush,
                             Thumbnail: null);
@@ -542,8 +608,57 @@ public partial class MainWindow : Window
         LibraryGridControl.Visibility = _isListView ? Visibility.Collapsed : Visibility.Visible;
         LibraryListControl.Visibility = _isListView ? Visibility.Visible : Visibility.Collapsed;
 
+        LibraryCountText.Text = $"{cards.Count} item(s)";
         UpdateEmptyState(cards.Count == 0, query);
         UpdateSelectionBar();
+        UpdateDetailsPanel(cards);
+    }
+
+    private void UpdateDetailsPanel(IReadOnlyList<LibraryCardView> cards)
+    {
+        if (_selectedIds.Count != 1)
+        {
+            DetailsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var selectedId = _selectedIds.First();
+        var card = cards.FirstOrDefault(c => string.Equals(c.Id, selectedId, StringComparison.OrdinalIgnoreCase));
+        if (card is null)
+        {
+            DetailsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        DetailsPanel.Visibility = Visibility.Visible;
+        DetailThumbnail.Source = card.Thumbnail;
+        DetailPlaceholder.Text = card.Thumbnail is null ? card.PlaceholderLabel : string.Empty;
+        DetailNameText.Text = card.DisplayName;
+        DetailTypeText.Text = card.TypeAndResolution;
+        DetailSizeText.Text = $"Size: {card.SizeText}";
+        DetailDateText.Text = $"Added: {card.ImportedAtUtc.LocalDateTime:g}";
+        DetailScanText.Text = $"Status: {card.ScanTooltip}";
+        DetailPrimaryBtn.Content = card.PrimaryActionText;
+        DetailPreviewBtn.Visibility = card.PreviewMenuVisibility;
+        DetailsPanel.Tag = card;
+    }
+
+    private async void OnDetailPrimaryClick(object sender, RoutedEventArgs e)
+    {
+        if (DetailsPanel.Tag is LibraryCardView card)
+            await ApplyCardAsync(card);
+    }
+
+    private void OnDetailPreviewClick(object sender, RoutedEventArgs e)
+    {
+        if (DetailsPanel.Tag is LibraryCardView { IsFolder: false } card)
+            OpenPreview(card);
+    }
+
+    private void OnDetailRemoveClick(object sender, RoutedEventArgs e)
+    {
+        if (DetailsPanel.Tag is LibraryCardView card)
+            ConfirmAndRemoveCard(card);
     }
 
     private bool MatchesFilter(LibraryEntry e) => _mediaFilter switch
@@ -567,17 +682,27 @@ public partial class MainWindow : Window
             ? $"{e.Width} × {e.Height}"
             : (File.Exists(e.StoredPath) ? FormatLazyDimensions(e.StoredPath, e.IsVideo) : "Local");
 
-        var (scanLabel, scanTip) = e.ScanOutcome switch
+        var (scanLabel, scanTip, scanColor) = e.ScanOutcome switch
         {
-            AvScanOutcome.Clean => ("Clean", "Scanned locally with Windows Defender (no threats detected)."),
-            AvScanOutcome.ThreatQuarantined => ("Quarantined", "Blocked and quarantined by local antivirus."),
-            _ => ("Unscanned", "Local antivirus scanner was unavailable; file was not scanned.")
+            AvScanOutcome.Clean => ("Clean", "Scanned locally with Windows Defender (no threats detected).", Color.FromRgb(0x7F, 0xC8, 0x9B)),
+            AvScanOutcome.ThreatQuarantined => ("Quarantined", "Blocked and quarantined by local antivirus.", Color.FromRgb(0xE0, 0x8B, 0x8B)),
+            _ => ("Unscanned", "Local antivirus scanner was unavailable; file was not scanned.", Color.FromRgb(0xE0, 0xB8, 0x70))
         };
 
         var isSelected = _selectedIds.Contains(e.Id);
-        var thumb = e.IsVideo
-            ? VideoThumbnailHelper.GetOrCreateThumbnail(e.StoredPath, _paths.ThumbnailsDir, e.Id)
-            : LoadThumbnail(e.StoredPath, false);
+        BitmapImage? thumb = null;
+        if (e.IsVideo)
+        {
+            var cachedThumb = Path.Combine(_paths.ThumbnailsDir, $"{e.Id}.png");
+            if (File.Exists(cachedThumb))
+                thumb = LoadThumbnail(cachedThumb, false);
+            else
+                _ = QueueVideoThumbnailAsync(e.StoredPath, e.Id);
+        }
+        else
+        {
+            thumb = LoadThumbnail(e.StoredPath, false);
+        }
 
         return new LibraryCardView(
             IsFolder: false,
@@ -595,6 +720,7 @@ public partial class MainWindow : Window
             PrimaryActionText: "Set as Wallpaper",
             PlaceholderLabel: thumb is null && e.IsVideo ? "Video" : string.Empty,
             PreviewMenuVisibility: Visibility.Visible,
+            ScanDotBrush: new SolidColorBrush(scanColor),
             CardBorderBrush: isSelected ? accentBrush : borderBrush,
             CardBackground: isSelected ? hoverBrush : cardBrush,
             Thumbnail: thumb);
@@ -790,9 +916,17 @@ public partial class MainWindow : Window
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
     {
         _searchQuery = SearchBox.Text ?? string.Empty;
-        SearchPlaceholder.Visibility = string.IsNullOrEmpty(_searchQuery) ? Visibility.Visible : Visibility.Collapsed;
+        var hasText = !string.IsNullOrEmpty(_searchQuery);
+        SearchPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        ClearSearchBtn.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
         if (IsLoaded)
             RefreshLibraryList();
+    }
+
+    private void OnClearSearchClick(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = string.Empty;
+        SearchBox.Focus();
     }
 
     private void OnDismissFeedbackClick(object sender, RoutedEventArgs e)
@@ -851,6 +985,20 @@ public partial class MainWindow : Window
         FooterMessageText.Text = $"Scaling mode set to {mode}.";
     }
 
+    private async void OnToggleDesktopIconsClick(object sender, RoutedEventArgs e)
+    {
+        var nextShow = !_settings.ShowDesktopIcons;
+        _settings.ShowDesktopIcons = nextShow;
+        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+        _settings.Save(_paths);
+        BindSettingsToUi();
+
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.SetDesktopIconsVisible, nextShow ? "true" : "false"));
+        FooterMessageText.Text = resp.Ok
+            ? resp.Message
+            : (nextShow ? "Desktop icons shown (renderer offline)." : "Desktop icons hidden (renderer offline).");
+    }
+
     private void OnGridViewClick(object sender, RoutedEventArgs e)
     {
         _isListView = false;
@@ -865,10 +1013,41 @@ public partial class MainWindow : Window
         RefreshLibraryList();
     }
 
+    private readonly HashSet<string> _pendingThumbs = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task QueueVideoThumbnailAsync(string videoPath, string id)
+    {
+        if (!_pendingThumbs.Add(id))
+            return;
+
+        var created = await Task.Run(() => VideoThumbnailHelper.GetOrCreateThumbnail(videoPath, _paths.ThumbnailsDir, id) is not null);
+        if (created && IsLoaded)
+            RefreshLibraryList();
+    }
+
+    private void OnCardPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not LibraryCardView card)
+            return;
+
+        if (e.Key == Key.Enter)
+        {
+            _ = ApplyCardAsync(card);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            ConfirmAndRemoveCard(card);
+            e.Handled = true;
+        }
+    }
+
     private void UpdateViewToggleButtons()
     {
-        GridViewBtn.IsEnabled = _isListView;
-        ListViewBtn.IsEnabled = !_isListView;
+        var primary = (Style)FindResource("PrimaryButtonStyle");
+        var secondary = (Style)FindResource(typeof(Button));
+        GridViewBtn.Style = _isListView ? secondary : primary;
+        ListViewBtn.Style = _isListView ? primary : secondary;
     }
 
     private void OnBackToRootClick(object sender, RoutedEventArgs e)
@@ -988,9 +1167,15 @@ public partial class MainWindow : Window
                 var dup = 0;
                 var bad = 0;
                 var err = string.Empty;
+                var allowUnscanned = _settings.AllowUnscannedImports;
                 foreach (var path in list)
                 {
-                    var result = WallpaperImporter.ImportFile(path, _paths, _libraryStore, folderName: folderName);
+                    var result = WallpaperImporter.ImportFile(
+                        path,
+                        _paths,
+                        _libraryStore,
+                        folderName: folderName,
+                        allowUnscannedImports: allowUnscanned);
                     if (result.Success)
                         ok++;
                     else if (result.IsDuplicate)
@@ -1034,7 +1219,6 @@ public partial class MainWindow : Window
     private void SetImportButtonsEnabled(bool enabled)
     {
         HeaderAddMediaBtn.IsEnabled = enabled;
-        ToolbarAddMediaBtn.IsEnabled = enabled;
         ToolbarAddFolderBtn.IsEnabled = enabled;
     }
 
@@ -1230,9 +1414,11 @@ public partial class MainWindow : Window
         _settings.PlaylistIntervalMinutes = Math.Clamp(interval, 1, 1440);
 
         _settings.DesktopPhysicsEnabled = PhysicsEnabledBox.IsChecked == true;
+        _settings.ShowDesktopIcons = ShowDesktopIconsBox.IsChecked == true;
         _settings.PauseOnBattery = PauseOnBatteryBox.IsChecked == true;
         _settings.StartWithWindows = StartWithWindowsBox.IsChecked == true;
         _settings.CloseToTrayOnExit = CloseToTrayBox.IsChecked == true;
+        _settings.AllowUnscannedImports = AllowUnscannedImportsBox.IsChecked == true;
         _settings.HasAskedClosePreference = true;
         _settings.PlaylistEnabled = PlaylistEnabledBox.IsChecked == true;
         _settings.PlaylistShuffle = PlaylistShuffleBox.IsChecked == true;
@@ -1271,6 +1457,7 @@ public partial class MainWindow : Window
         string PrimaryActionText,
         string PlaceholderLabel,
         Visibility PreviewMenuVisibility,
+        Brush ScanDotBrush,
         Brush CardBorderBrush,
         Brush CardBackground,
         BitmapImage? Thumbnail);

@@ -10,6 +10,7 @@ public sealed class AppPaths
     public string ThumbnailsDir => Path.Combine(DataRoot, "thumbnails");
     public string FallbackDir => Path.Combine(DataRoot, "fallback");
     public string QuarantineDir => Path.Combine(DataRoot, "quarantine");
+    public string StagingDir => Path.Combine(DataRoot, "staging");
     public string LogsDir => Path.Combine(DataRoot, "logs");
 
     public AppPaths(string? baseDirOverride = null, string? localAppDataOverride = null)
@@ -40,6 +41,7 @@ public sealed class AppPaths
         Directory.CreateDirectory(ThumbnailsDir);
         Directory.CreateDirectory(FallbackDir);
         Directory.CreateDirectory(QuarantineDir);
+        Directory.CreateDirectory(StagingDir);
         Directory.CreateDirectory(LogsDir);
     }
 }

@@ -42,6 +42,12 @@ public partial class PreviewWindow : Window
         PreviewVideo.Play();
     }
 
+    private void OnVideoFailed(object? sender, ExceptionRoutedEventArgs e)
+    {
+        PreviewVideo.Visibility = Visibility.Collapsed;
+        PreviewFallbackText.Visibility = Visibility.Visible;
+    }
+
     private void OnSetWallpaperClick(object sender, RoutedEventArgs e)
     {
         _applyAction();

@@ -95,6 +95,14 @@
 
             <!-- Screen 1: Media Library -->
             <Grid x:Name="LibraryView" Grid.Column="1" Margin="16,14,16,10">
+                <Grid.Resources>
+                    <ContextMenu x:Key="MediaCardContextMenu">
+                        <MenuItem Header="{Binding PrimaryActionText}" Tag="{Binding}" Click="OnContextPrimaryClick" />
+                        <MenuItem Header="Preview" Tag="{Binding}" Click="OnContextPreviewClick" Visibility="{Binding PreviewMenuVisibility}" />
+                        <Separator />
+                        <MenuItem Header="Remove from Library" Tag="{Binding}" Click="OnContextRemoveClick" />
+                    </ContextMenu>
+                </Grid.Resources>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -118,11 +126,11 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BackToRootBtn" Content="← Back" Visibility="Collapsed" Margin="0,0,10,0" Click="OnBackToRootClick" />
                             <TextBlock x:Name="LibraryTitleText" Text="Media Library" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="LibraryCountText" Text="" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="10,2,0,0" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="ToolbarAddFolderBtn" Content="Add Folder" ToolTip="Import all supported media from a local folder" Margin="0,0,8,0" Click="OnImportFolderClick" />
-                            <Button x:Name="ToolbarAddMediaBtn" Content="Add Media" ToolTip="Add local images or videos (Ctrl+O)" Style="{StaticResource PrimaryButtonStyle}" Click="OnImportFilesClick" />
+                            <Button x:Name="ToolbarAddFolderBtn" Content="Add Folder" ToolTip="Import all supported media from a local folder" Click="OnImportFolderClick" />
                         </StackPanel>
                     </Grid>
 
@@ -132,18 +140,20 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Orientation="Horizontal">
-                            <Grid Width="190" Margin="0,0,8,0">
-                                <TextBox x:Name="SearchBox" ToolTip="Search media (Ctrl+F)" TextChanged="OnSearchTextChanged" AutomationProperties.Name="Search media" />
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="196" Margin="0,0,8,4">
+                                <TextBox x:Name="SearchBox" Padding="9,5,26,5" ToolTip="Search media (Ctrl+F)" TextChanged="OnSearchTextChanged" AutomationProperties.Name="Search media" />
                                 <TextBlock x:Name="SearchPlaceholder" Text="Search media..." Foreground="{StaticResource SecondaryTextBrush}" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                <Button x:Name="ClearSearchBtn" Content="×" Visibility="Collapsed" Width="22" Height="22" MinHeight="22" Padding="0" HorizontalAlignment="Right" Margin="0,0,4,0" Click="OnClearSearchClick" ToolTip="Clear search (Esc)" />
                             </Grid>
-                            <ComboBox x:Name="MediaFilterCombo" Width="106" Margin="0,0,8,0" SelectionChanged="OnFilterChanged" AutomationProperties.Name="Filter media type" />
-                            <ComboBox x:Name="SortModeCombo" Width="134" Margin="0,0,8,0" SelectionChanged="OnSortModeChanged" AutomationProperties.Name="Sort media" />
-                            <ComboBox x:Name="DisplayTargetCombo" Width="118" Margin="0,0,8,0" AutomationProperties.Name="Target display" />
-                            <ComboBox x:Name="FitModeCombo" Width="94" SelectionChanged="OnFitModeChanged" AutomationProperties.Name="Wallpaper scaling mode" ToolTip="Scaling mode (Fill / Fit / Stretch / Center)" />
-                        </StackPanel>
+                            <ComboBox x:Name="MediaFilterCombo" Width="106" Margin="0,0,8,4" SelectionChanged="OnFilterChanged" AutomationProperties.Name="Filter media type" />
+                            <ComboBox x:Name="SortModeCombo" Width="134" Margin="0,0,8,4" SelectionChanged="OnSortModeChanged" AutomationProperties.Name="Sort media" />
+                            <ComboBox x:Name="DisplayTargetCombo" Width="118" Margin="0,0,8,4" AutomationProperties.Name="Target display" />
+                            <ComboBox x:Name="FitModeCombo" Width="92" Margin="0,0,8,4" SelectionChanged="OnFitModeChanged" AutomationProperties.Name="Wallpaper scaling mode" ToolTip="Scaling mode (Fill / Fit / Stretch / Center)" />
+                        </WrapPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button x:Name="DesktopIconsToggleBtn" Content="Hide Icons" ToolTip="Show or hide desktop icons" Margin="0,0,8,0" Click="OnToggleDesktopIconsClick" />
                             <Button x:Name="GridViewBtn" Content="Grid" Margin="0,0,4,0" Click="OnGridViewClick" />
                             <Button x:Name="ListViewBtn" Content="List" Click="OnListViewClick" />
                         </StackPanel>
@@ -177,154 +187,192 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Media Grid / List Container -->
-                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <Grid>
-                        <!-- Grid View -->
-                        <ItemsControl x:Name="LibraryGridControl">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border x:Name="CardRoot"
-                                            Width="226"
-                                            Background="{Binding CardBackground}"
-                                            BorderBrush="{Binding CardBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="6"
-                                            Padding="8"
-                                            Margin="0,0,10,10"
-                                            Cursor="Hand"
-                                            MouseLeftButtonDown="OnCardMouseLeftButtonDown"
-                                            MouseRightButtonUp="OnCardMouseRightButtonUp">
-                                        <Border.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="{Binding PrimaryActionText}" Tag="{Binding}" Click="OnContextPrimaryClick" />
-                                                <MenuItem Header="Preview" Tag="{Binding}" Click="OnContextPreviewClick" Visibility="{Binding PreviewMenuVisibility}" />
-                                                <Separator />
-                                                <MenuItem Header="Remove from Library" Tag="{Binding}" Click="OnContextRemoveClick" />
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-                                        <StackPanel>
-                                            <Border Background="{StaticResource BgBrush}"
-                                                    BorderBrush="{StaticResource BorderBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="6"
-                                                    Height="118"
-                                                    Margin="0,0,0,7"
-                                                    ClipToBounds="True">
-                                                <Grid>
-                                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                                                    <TextBlock Text="{Binding PlaceholderLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{StaticResource AccentBrush}" />
+                <!-- Media Grid / List + Details Inspector -->
+                <Grid Grid.Row="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                                                    <!-- Hover Action Overlay -->
-                                                    <Border x:Name="HoverOverlay"
-                                                            Visibility="Collapsed"
-                                                            Background="#B0131318"
-                                                            VerticalAlignment="Bottom"
-                                                            Padding="6">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <Button Grid.Column="0" Content="{Binding PrimaryActionText}" Style="{StaticResource PrimaryButtonStyle}" Tag="{Binding}" Click="OnPrimaryCardActionClick" Margin="0,0,5,0" Padding="8,4" MinHeight="26" />
-                                                            <Button Grid.Column="1" Content="Remove" ToolTip="Remove from Library (keeps original file on disk)" Style="{StaticResource DangerButtonStyle}" Tag="{Binding}" Click="OnRemoveCardClick" Padding="8,4" MinHeight="26" />
-                                                        </Grid>
-                                                    </Border>
-                                                </Grid>
-                                            </Border>
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid>
+                            <!-- Grid View -->
+                            <ItemsControl x:Name="LibraryGridControl">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="CardRoot"
+                                                Width="236"
+                                                Background="{Binding CardBackground}"
+                                                BorderBrush="{Binding CardBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8"
+                                                Margin="0,0,10,10"
+                                                Cursor="Hand"
+                                                Focusable="True"
+                                                FocusVisualStyle="{StaticResource FocusRingStyle}"
+                                                ContextMenu="{StaticResource MediaCardContextMenu}"
+                                                MouseLeftButtonDown="OnCardMouseLeftButtonDown"
+                                                MouseRightButtonUp="OnCardMouseRightButtonUp"
+                                                PreviewKeyDown="OnCardPreviewKeyDown">
+                                            <StackPanel>
+                                                <Border Background="{StaticResource BgBrush}"
+                                                        BorderBrush="{StaticResource BorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Height="124"
+                                                        Margin="0,0,0,7"
+                                                        ClipToBounds="True">
+                                                    <Grid>
+                                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                                        <TextBlock Text="{Binding PlaceholderLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{StaticResource AccentBrush}" />
 
-                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
-                                            <TextBlock Text="{Binding TypeAndResolution}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding SizeAndValidation}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,1,0,0" ToolTip="{Binding ScanTooltip}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <Trigger SourceName="CardRoot" Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="HoverOverlay" Property="Visibility" Value="Visible" />
-                                        </Trigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                                        <!-- Hover Action Overlay -->
+                                                        <Border x:Name="HoverOverlay"
+                                                                Visibility="Collapsed"
+                                                                Background="#CC131318"
+                                                                VerticalAlignment="Bottom"
+                                                                Padding="6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Button Grid.Column="0" Content="{Binding PrimaryActionText}" Style="{StaticResource PrimaryButtonStyle}" Tag="{Binding}" Click="OnPrimaryCardActionClick" Margin="0,0,5,0" Padding="8,4" MinHeight="26" />
+                                                                <Button Grid.Column="1" Content="Remove" ToolTip="Remove from Library (keeps original file on disk)" Style="{StaticResource DangerButtonStyle}" Tag="{Binding}" Click="OnRemoveCardClick" Padding="8,4" MinHeight="26" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
 
-                        <!-- List View -->
-                        <ItemsControl x:Name="LibraryListControl" Visibility="Collapsed">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border x:Name="RowRoot"
-                                            Background="{Binding CardBackground}"
-                                            BorderBrush="{Binding CardBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="6"
-                                            Padding="8"
-                                            Margin="0,0,0,6"
-                                            Cursor="Hand"
-                                            MouseLeftButtonDown="OnCardMouseLeftButtonDown"
-                                            MouseRightButtonUp="OnCardMouseRightButtonUp">
-                                        <Border.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="{Binding PrimaryActionText}" Tag="{Binding}" Click="OnContextPrimaryClick" />
-                                                <MenuItem Header="Preview" Tag="{Binding}" Click="OnContextPreviewClick" Visibility="{Binding PreviewMenuVisibility}" />
-                                                <Separator />
-                                                <MenuItem Header="Remove from Library" Tag="{Binding}" Click="OnContextRemoveClick" />
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="84" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="120" />
-                                                <ColumnDefinition Width="100" />
-                                                <ColumnDefinition Width="110" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Height="48" Margin="0,0,10,0" ClipToBounds="True">
-                                                <Grid>
-                                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                                                    <TextBlock Text="{Binding PlaceholderLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
-                                                </Grid>
-                                            </Border>
-
-                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                            <TextBlock Grid.Column="2" Text="{Binding TypeAndResolution}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="3" Text="{Binding SizeText}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="4" Text="{Binding ValidationText}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" ToolTip="{Binding ScanTooltip}" />
-
-                                            <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Button Content="{Binding PrimaryActionText}" Style="{StaticResource PrimaryButtonStyle}" Tag="{Binding}" Click="OnPrimaryCardActionClick" Margin="0,0,6,0" />
-                                                <Button Content="Remove" Style="{StaticResource DangerButtonStyle}" Tag="{Binding}" Click="OnRemoveCardClick" />
+                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
+                                                <TextBlock Text="{Binding TypeAndResolution}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0" ToolTip="{Binding ScanTooltip}">
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding ScanDotBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding SizeAndValidation}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" />
+                                                </StackPanel>
                                             </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="CardRoot" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="HoverOverlay" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                        <!-- Empty State -->
-                        <Border x:Name="LibraryEmptyState"
-                                Visibility="Collapsed"
-                                Background="{StaticResource SurfaceBrush}"
-                                BorderBrush="{StaticResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="28"
-                                VerticalAlignment="Center"
-                                HorizontalAlignment="Center"
-                                MaxWidth="420">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock x:Name="EmptyStateTitle" Text="No media in library" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,6" />
-                                <TextBlock x:Name="EmptyStateBody" Text="Add local images or videos, or drop a folder here to scan and organize them offline." FontSize="12.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,14" />
-                                <Button Content="Add Media" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Center" Click="OnImportFilesClick" />
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-                </ScrollViewer>
+                            <!-- List View -->
+                            <ItemsControl x:Name="LibraryListControl" Visibility="Collapsed">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="RowRoot"
+                                                Background="{Binding CardBackground}"
+                                                BorderBrush="{Binding CardBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8"
+                                                Margin="0,0,0,6"
+                                                Cursor="Hand"
+                                                Focusable="True"
+                                                FocusVisualStyle="{StaticResource FocusRingStyle}"
+                                                ContextMenu="{StaticResource MediaCardContextMenu}"
+                                                MouseLeftButtonDown="OnCardMouseLeftButtonDown"
+                                                MouseRightButtonUp="OnCardMouseRightButtonUp"
+                                                PreviewKeyDown="OnCardPreviewKeyDown">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="86" />
+                                                    <ColumnDefinition Width="106" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Height="45" Margin="0,0,10,0" ClipToBounds="True">
+                                                    <Grid>
+                                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                                        <TextBlock Text="{Binding PlaceholderLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
+                                                    </Grid>
+                                                </Border>
+
+                                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding TypeAndResolution}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding SizeText}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding ScanTooltip}">
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding ScanDotBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding ValidationText}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="{Binding PrimaryActionText}" Style="{StaticResource PrimaryButtonStyle}" Tag="{Binding}" Click="OnPrimaryCardActionClick" Margin="0,0,6,0" />
+                                                    <Button Content="Remove" Style="{StaticResource DangerButtonStyle}" Tag="{Binding}" Click="OnRemoveCardClick" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Empty State -->
+                            <Border x:Name="LibraryEmptyState"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource SurfaceBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="28"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    MaxWidth="420">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock x:Name="EmptyStateTitle" Text="No media in library" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="EmptyStateBody" Text="Add local images or videos, or drop a folder here to scan and organize them offline." FontSize="12.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,14" />
+                                    <Button Content="Add Media" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Center" Click="OnImportFilesClick" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Collapsible Media Details Panel -->
+                    <Border x:Name="DetailsPanel"
+                            Grid.Column="1"
+                            Width="252"
+                            Visibility="Collapsed"
+                            Style="{StaticResource PanelSurfaceStyle}"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Top">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Right" Content="×" Width="24" Height="24" MinHeight="24" Padding="0" Click="OnClearSelectionClick" ToolTip="Close details" />
+                                <TextBlock Text="Details" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Height="126" Margin="0,0,0,10" ClipToBounds="True">
+                                <Grid>
+                                    <Image x:Name="DetailThumbnail" Stretch="UniformToFill" />
+                                    <TextBlock x:Name="DetailPlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource AccentBrush}" />
+                                </Grid>
+                            </Border>
+
+                            <TextBlock x:Name="DetailNameText" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <TextBlock x:Name="DetailTypeText" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                            <TextBlock x:Name="DetailSizeText" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                            <TextBlock x:Name="DetailDateText" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                            <TextBlock x:Name="DetailScanText" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                            <Button x:Name="DetailPrimaryBtn" Content="Set as Wallpaper" Style="{StaticResource PrimaryButtonStyle}" Click="OnDetailPrimaryClick" Margin="0,0,0,6" />
+                            <Button x:Name="DetailPreviewBtn" Content="Preview" Click="OnDetailPreviewClick" Margin="0,0,0,6" />
+                            <Button Content="Remove from Library" Style="{StaticResource DangerButtonStyle}" Click="OnDetailRemoveClick" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Grid>
 
             <!-- Screen 2: Collections (Watched Folders & Playlists) -->
@@ -346,7 +394,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <Border Grid.Column="0" Style="{StaticResource PanelSurfaceStyle}">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" Text="Watched local folders" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <TextBlock DockPanel.Dock="Top" Text="New files added to watched folders are validated and scanned locally before import." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,12" />
@@ -357,13 +405,13 @@
                             </StackPanel>
 
                             <Grid>
-                                <ListBox x:Name="WatchedFoldersList" Background="{StaticResource BgBrush}" Foreground="{StaticResource PrimaryTextBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" SelectionChanged="OnWatchedFolderSelectionChanged" />
+                                <ListBox x:Name="WatchedFoldersList" SelectionChanged="OnWatchedFolderSelectionChanged" />
                                 <TextBlock x:Name="WatchedFoldersEmptyText" Text="No watched folders configured." Foreground="{StaticResource SecondaryTextBrush}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                             </Grid>
                         </DockPanel>
                     </Border>
 
-                    <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <Border Grid.Column="2" Style="{StaticResource PanelSurfaceStyle}">
                         <StackPanel>
                             <TextBlock Text="Playlist rotation" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <TextBlock Text="Cycle through imported wallpapers automatically." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,14" />
@@ -503,9 +551,11 @@
 
                                 <StackPanel Grid.Column="2">
                                     <CheckBox x:Name="PhysicsEnabledBox" Content="Window &amp; desktop-icon physics" Margin="0,0,0,9" />
+                                    <CheckBox x:Name="ShowDesktopIconsBox" Content="Show desktop icons" Margin="0,0,0,9" />
                                     <CheckBox x:Name="PauseOnBatteryBox" Content="Pause live playback on battery" Margin="0,0,0,9" />
                                     <CheckBox x:Name="StartWithWindowsBox" Content="Start minimized to tray with Windows" Margin="0,0,0,9" />
-                                    <CheckBox x:Name="CloseToTrayBox" Content="Keep renderer in system tray when closing window" Margin="0,0,0,14" />
+                                    <CheckBox x:Name="CloseToTrayBox" Content="Keep renderer in system tray when closing window" Margin="0,0,0,9" />
+                                    <CheckBox x:Name="AllowUnscannedImportsBox" Content="Allow imports when antivirus is unavailable (not recommended)" Margin="0,0,0,14" />
 
                                     <TextBlock Text="Multi-monitor layout" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                     <ComboBox x:Name="MonitorModeCombo" Width="190" HorizontalAlignment="Left" />
