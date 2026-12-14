@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ProjectWall.Tests</AssemblyName>
     <RootNamespace>ProjectWall.Tests</RootNamespace>
   </PropertyGroup>
@@ -11,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ProjectWall.Core\ProjectWall.Core.csproj" />
+    <ProjectReference Include="..\..\src\ProjectWall.Renderer\ProjectWall.Renderer.csproj" />
   </ItemGroup>
 </Project>

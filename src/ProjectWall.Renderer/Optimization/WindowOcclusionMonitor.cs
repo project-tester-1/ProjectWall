@@ -19,6 +19,7 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
     private readonly IntPtr _foregroundHook;
     private readonly IntPtr _locationHook;
     private readonly IntPtr _moveSizeHook;
+    private readonly System.Windows.Forms.Timer _locationDebounceTimer;
     private bool _disposed;
 
     public bool IsOccluded { get; private set; }
@@ -29,6 +30,12 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
         _ownHostHwnd = ownHostHwnd;
         _monitorBounds = monitorBounds;
         _hookProc = OnWinEvent;
+        _locationDebounceTimer = new System.Windows.Forms.Timer { Interval = 200 };
+        _locationDebounceTimer.Tick += (_, _) =>
+        {
+            _locationDebounceTimer.Stop();
+            EvaluateNow();
+        };
 
         _foregroundHook = SetWinEventHook(EventSystemForeground, EventSystemForeground, IntPtr.Zero, _hookProc, 0, 0, WinEventOutOfContext);
         _moveSizeHook = SetWinEventHook(EventSystemMoveSizeEnd, EventSystemMoveSizeEnd, IntPtr.Zero, _hookProc, 0, 0, WinEventOutOfContext);
@@ -52,9 +59,17 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
 
     private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
-        if (idObject != 0 || hwnd == IntPtr.Zero || hwnd == _ownHostHwnd)
+        if (idObject != 0 || hwnd == IntPtr.Zero || hwnd == _ownHostHwnd || _disposed)
             return;
 
+        if (eventType == EventObjectLocationChange)
+        {
+            _locationDebounceTimer.Stop();
+            _locationDebounceTimer.Start();
+            return;
+        }
+
+        _locationDebounceTimer.Stop();
         EvaluateNow();
     }
 
@@ -126,6 +141,8 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
             return;
 
         _disposed = true;
+        _locationDebounceTimer.Stop();
+        _locationDebounceTimer.Dispose();
         if (_foregroundHook != IntPtr.Zero) UnhookWinEvent(_foregroundHook);
         if (_moveSizeHook != IntPtr.Zero) UnhookWinEvent(_moveSizeHook);
         if (_locationHook != IntPtr.Zero) UnhookWinEvent(_locationHook);

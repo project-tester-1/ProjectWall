@@ -49,15 +49,61 @@ public sealed class FolderWatcherService : IDisposable
     {
         _ = Task.Run(async () =>
         {
-            // Brief delay allows browser/copy operations to release the file lock.
-            await Task.Delay(400).ConfigureAwait(false);
-            if (_disposed || !File.Exists(e.FullPath))
-                return;
+            try
+            {
+                if (!await WaitForFileReadyAsync(e.FullPath).ConfigureAwait(false))
+                    return;
 
-            var allowUnscanned = AppSettings.Load(_paths).AllowUnscannedImports;
-            var result = WallpaperImporter.ImportFile(e.FullPath, _paths, _store, allowUnscannedImports: allowUnscanned);
-            FileImported?.Invoke(result);
+                if (_disposed || !File.Exists(e.FullPath))
+                    return;
+
+                var allowUnscanned = AppSettings.Load(_paths).AllowUnscannedImports;
+                var result = WallpaperImporter.ImportFile(e.FullPath, _paths, _store, allowUnscannedImports: allowUnscanned);
+                FileImported?.Invoke(result);
+            }
+            catch
+            {
+                // Ignore transient file-watcher races or disposed-state errors.
+            }
         });
+    }
+
+    private async Task<bool> WaitForFileReadyAsync(string fullPath)
+    {
+        long previousSize = -1;
+        for (var attempt = 0; attempt < 12; attempt++)
+        {
+            if (_disposed)
+                return false;
+
+            try
+            {
+                if (!File.Exists(fullPath))
+                {
+                    await Task.Delay(150).ConfigureAwait(false);
+                    continue;
+                }
+
+                using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                var currentSize = fs.Length;
+                if (currentSize > 0 && currentSize == previousSize)
+                    return true;
+
+                previousSize = currentSize;
+            }
+            catch (IOException)
+            {
+                previousSize = -1;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+
+            await Task.Delay(150).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     private void ClearWatchers()

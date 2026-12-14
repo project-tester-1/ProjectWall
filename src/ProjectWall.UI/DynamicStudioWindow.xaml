@@ -1,0 +1,401 @@
+<Window x:Class="ProjectWall.UI.DynamicStudioWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Dynamic Studio"
+        Icon="pack://application:,,,/Assets/ProjectWall.ico"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource PrimaryTextBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        Width="900"
+        Height="740"
+        MinWidth="760"
+        MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="38"
+                            ResizeBorderThickness="6"
+                            GlassFrameThickness="0"
+                            CornerRadius="0" />
+    </shell:WindowChrome.WindowChrome>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="38" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{StaticResource SidebarBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,0,0,2"
+                Padding="12,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="{StaticResource PixelIconSparkle}" Style="{StaticResource PixelIconStyle}" Width="16" Height="16" Margin="0,0,8,0" />
+                    <TextBlock Text="DYNAMIC STUDIO // ENGINE 2.0" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TitleBarCloseButtonStyle}"
+                        Click="OnCancelClick"
+                        ToolTip="Close (Esc)">
+                    <Image Source="{StaticResource PixelIconClose}" Style="{StaticResource PixelIconStyle}" Width="12" Height="12" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="16">
+            <StackPanel>
+                <!-- Header Summary + Name + Quality Profile -->
+                <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="180" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" Height="68" Margin="0,0,14,0" ClipToBounds="True">
+                            <Image x:Name="SourcePreviewImage" Stretch="UniformToFill" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="DYNAMIC WALLPAPER NAME" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <TextBox x:Name="SceneNameBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                            <TextBlock Text="QUALITY PROFILE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="QualityProfileCombo" SelectionChanged="OnControlChanged" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 6 Curated Presets -->
+                <TextBlock Text="CURATED PRESETS" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Margin="0,0,0,8" />
+                <UniformGrid Columns="3" Margin="0,0,0,14">
+                    <Button Content="Living Portrait" Click="OnPresetButtonClick" Tag="Living Portrait" Margin="0,0,8,8" />
+                    <Button Content="Cinematic Landscape" Click="OnPresetButtonClick" Tag="Cinematic Landscape" Margin="0,0,8,8" />
+                    <Button Content="Rainy Window" Click="OnPresetButtonClick" Tag="Rainy Window" Margin="0,0,0,8" />
+                    <Button Content="Cyberpunk" Click="OnPresetButtonClick" Tag="Cyberpunk" Margin="0,0,8,0" />
+                    <Button Content="Nature Alive" Click="OnPresetButtonClick" Tag="Nature Alive" Margin="0,0,8,0" />
+                    <Button Content="Minimal Depth" Click="OnPresetButtonClick" Tag="Minimal Depth" />
+                </UniformGrid>
+
+                <!-- 2-Column Modular Effect Systems -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left Column -->
+                    <StackPanel Grid.Column="0">
+                        <!-- 1. Scene & Camera -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="CameraEnabledBox" Content="SCENE &amp; CAMERA (2.5D PARALLAX)" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Checked="OnControlChanged" Unchecked="OnControlChanged" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ParallaxValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Depth Parallax" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ParallaxSlider" Minimum="0" Maximum="1.5" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="SpeedValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Motion Speed" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="SpeedSlider" Minimum="0.2" Maximum="2.5" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="OverscanValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Edge Overscan" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="OverscanSlider" Minimum="0" Maximum="0.15" SmallChange="0.01" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <CheckBox x:Name="CursorReactiveBox" Content="Cursor reactive parallax &amp; lighting" Checked="OnControlChanged" Unchecked="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 2. Organic Motion -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="MotionEnabledBox" Content="ORGANIC MOTION (LIVING ARTWORK)" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Checked="OnControlChanged" Unchecked="OnControlChanged" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="BreathingValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Breathing" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="BreathingSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="WindValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Wind Drift" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="WindSlider" Minimum="-1.0" Maximum="1.0" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="DeformScaleValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Deformation Scale" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="DeformScaleSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 3. Atmosphere -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="AtmosphereEnabledBox" Content="ATMOSPHERE (MIST &amp; LIGHT SHAFTS)" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Checked="OnControlChanged" Unchecked="OnControlChanged" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="MistValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Depth Mist" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="MistSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="HazeValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Environmental Haze" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="HazeSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="LightRaysValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Light Shafts" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="LightRaysSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ScatteringValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Atmospheric Scattering" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ScatteringSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 7. Finishing -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}">
+                            <StackPanel>
+                                <TextBlock Text="FINISHING &amp; COLOR GRADING" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ExposureValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Exposure" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ExposureSlider" Minimum="0.6" Maximum="1.6" SmallChange="0.02" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ContrastValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Contrast" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ContrastSlider" Minimum="0.8" Maximum="1.4" SmallChange="0.02" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="SaturationValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Saturation" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="SaturationSlider" Minimum="0.5" Maximum="1.5" SmallChange="0.02" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="FilmGrainValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Film Grain" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="FilmGrainSlider" Minimum="0" Maximum="0.06" SmallChange="0.005" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="VignetteValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Vignette" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="VignetteSlider" Minimum="0" Maximum="0.4" SmallChange="0.02" ValueChanged="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Right Column -->
+                    <StackPanel Grid.Column="2">
+                        <!-- 4. Lighting -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="LightingEnabledBox" Content="LIGHTING &amp; NEON ENERGY" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Checked="OnControlChanged" Unchecked="OnControlChanged" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="BloomValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Selective Bloom" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="BloomSlider" Minimum="0" Maximum="1.5" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ThresholdValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Bloom Threshold" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ThresholdSlider" Minimum="0.35" Maximum="0.95" SmallChange="0.02" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="CursorLightValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Cursor Rim Light" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="CursorLightSlider" Minimum="0" Maximum="1.5" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ChromaticValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Chromatic Shift" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ChromaticSlider" Minimum="0" Maximum="1.0" SmallChange="0.05" ValueChanged="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 5. Surface Effects -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="SurfaceEnabledBox" Content="SURFACE EFFECTS (LIVING GLASS)" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Checked="OnControlChanged" Unchecked="OnControlChanged" Margin="0,0,0,10" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="RainValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Glass Droplets" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="RainSlider" Minimum="0" Maximum="1.0" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="TrailValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Water Trails" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="TrailSlider" Minimum="0" Maximum="1.0" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="ReflectionValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Surface Reflections" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="ReflectionSlider" Minimum="0" Maximum="1.0" SmallChange="0.05" ValueChanged="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 6. Material / Nature Alive -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="NatureEnabledBox" Content="MATERIAL / NATURE ALIVE" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Checked="OnControlChanged" Unchecked="OnControlChanged" Margin="0,0,0,10" />
+
+                                <TextBlock Text="Water Mode" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ComboBox x:Name="WaterModeCombo" SelectionChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="CausticsValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Water Caustics" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="CausticsSlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" Margin="0,0,0,8" />
+
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock x:Name="FoliageSwayValText" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource GoldBrush}" />
+                                    <TextBlock Text="Foliage Sway" FontSize="11" FontWeight="SemiBold" />
+                                </DockPanel>
+                                <Slider x:Name="FoliageSwaySlider" Minimum="0" Maximum="1.2" SmallChange="0.05" ValueChanged="OnControlChanged" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Optional Local Scene Masks -->
+                        <Border Style="{StaticResource PanelSurfaceStyle}">
+                            <StackPanel>
+                                <TextBlock Text="OPTIONAL LOCAL SCENE MASKS" FontWeight="Bold" Foreground="{StaticResource GoldBrush}" Margin="0,0,0,8" />
+                                <TextBlock Text="Supply grayscale PNG/JPG masks locally or leave empty for automatic depth fallback." FontSize="10.5" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Depth" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBox x:Name="DepthMaskBox" Grid.Column="1" IsReadOnly="True" FontSize="10.5" Margin="0,0,6,0" />
+                                    <Button Grid.Column="2" Content="..." Tag="Depth" Click="OnBrowseMaskClick" Padding="8,2" Margin="0,0,4,0" />
+                                    <Button Grid.Column="3" Content="X" Tag="Depth" Click="OnClearMaskClick" Padding="7,2" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Motion" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBox x:Name="MotionMaskBox" Grid.Column="1" IsReadOnly="True" FontSize="10.5" Margin="0,0,6,0" />
+                                    <Button Grid.Column="2" Content="..." Tag="Motion" Click="OnBrowseMaskClick" Padding="8,2" Margin="0,0,4,0" />
+                                    <Button Grid.Column="3" Content="X" Tag="Motion" Click="OnClearMaskClick" Padding="7,2" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Foreground" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBox x:Name="ForegroundMaskBox" Grid.Column="1" IsReadOnly="True" FontSize="10.5" Margin="0,0,6,0" />
+                                    <Button Grid.Column="2" Content="..." Tag="Foreground" Click="OnBrowseMaskClick" Padding="8,2" Margin="0,0,4,0" />
+                                    <Button Grid.Column="3" Content="X" Tag="Foreground" Click="OnClearMaskClick" Padding="7,2" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Water" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBox x:Name="WaterMaskBox" Grid.Column="1" IsReadOnly="True" FontSize="10.5" Margin="0,0,6,0" />
+                                    <Button Grid.Column="2" Content="..." Tag="Water" Click="OnBrowseMaskClick" Padding="8,2" Margin="0,0,4,0" />
+                                    <Button Grid.Column="3" Content="X" Tag="Water" Click="OnClearMaskClick" Padding="7,2" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Lighting" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBox x:Name="LightingMaskBox" Grid.Column="1" IsReadOnly="True" FontSize="10.5" Margin="0,0,6,0" />
+                                    <Button Grid.Column="2" Content="..." Tag="Lighting" Click="OnBrowseMaskClick" Padding="8,2" Margin="0,0,4,0" />
+                                    <Button Grid.Column="3" Content="X" Tag="Lighting" Click="OnClearMaskClick" Padding="7,2" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Occlusion" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBox x:Name="OcclusionMaskBox" Grid.Column="1" IsReadOnly="True" FontSize="10.5" Margin="0,0,6,0" />
+                                    <Button Grid.Column="2" Content="..." Tag="Occlusion" Click="OnBrowseMaskClick" Padding="8,2" Margin="0,0,4,0" />
+                                    <Button Grid.Column="3" Content="X" Tag="Occlusion" Click="OnClearMaskClick" Padding="7,2" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2"
+                Background="{StaticResource SidebarBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,2,0,0"
+                Padding="16,10">
+            <DockPanel>
+                <TextBlock x:Name="LiveStatusText" Text="Live preview updates desktop automatically." FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="RESET" Click="OnResetClick" Margin="0,0,8,0" />
+                    <Button Content="CANCEL" Click="OnCancelClick" Margin="0,0,8,0" />
+                    <Button Content="SAVE DYNAMIC WALLPAPER" Style="{StaticResource GoldButtonStyle}" Click="OnSaveClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

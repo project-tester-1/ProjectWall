@@ -9,12 +9,19 @@ internal sealed class IpcServer : IDisposable
 {
     private readonly CancellationTokenSource _cts = new();
     private readonly Func<IpcRequest, IpcResponse> _handler;
+    private readonly Func<NamedPipeServerStream> _serverFactory;
+    private readonly TimeSpan _readTimeout;
     private readonly Task _listenTask;
     private bool _disposed;
 
-    public IpcServer(Func<IpcRequest, IpcResponse> handler)
+    public IpcServer(
+        Func<IpcRequest, IpcResponse> handler,
+        Func<NamedPipeServerStream>? serverFactory = null,
+        TimeSpan? readTimeout = null)
     {
         _handler = handler;
+        _serverFactory = serverFactory ?? (() => IpcProtocol.CreateUserScopedServer());
+        _readTimeout = readTimeout ?? TimeSpan.FromSeconds(3);
         _listenTask = Task.Run(ListenLoopAsync);
     }
 
@@ -24,10 +31,10 @@ internal sealed class IpcServer : IDisposable
         {
             try
             {
-                await using var server = IpcProtocol.CreateUserScopedServer();
+                await using var server = _serverFactory();
                 await server.WaitForConnectionAsync(_cts.Token);
 
-                var (tooLarge, line) = await ReadBoundedLineAsync(server, IpcProtocol.MaxRequestBytes, _cts.Token);
+                var (tooLarge, line) = await ReadBoundedLineAsync(server, IpcProtocol.MaxRequestBytes, _readTimeout, _cts.Token);
                 using var writer = new StreamWriter(server, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
 
                 if (tooLarge)
@@ -59,9 +66,13 @@ internal sealed class IpcServer : IDisposable
                 var response = _handler(request!);
                 await writer.WriteLineAsync(JsonSerializer.Serialize(response));
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
                 break;
+            }
+            catch (OperationCanceledException)
+            {
+                // Per-client read timeout elapsed; close this connection and continue listening.
             }
             catch
             {
@@ -74,10 +85,11 @@ internal sealed class IpcServer : IDisposable
     private static async Task<(bool TooLarge, string? Line)> ReadBoundedLineAsync(
         NamedPipeServerStream server,
         int maxBytes,
+        TimeSpan readTimeout,
         CancellationToken ct)
     {
         using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        readCts.CancelAfter(TimeSpan.FromSeconds(3));
+        readCts.CancelAfter(readTimeout);
 
         var buffer = new byte[maxBytes + 1];
         var total = 0;

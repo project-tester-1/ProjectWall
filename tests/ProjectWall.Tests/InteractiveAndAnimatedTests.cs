@@ -1,0 +1,133 @@
+using System.Text;
+using System.Text.Json;
+using ProjectWall.Core.Ipc;
+using ProjectWall.Core.Media;
+using ProjectWall.Core.Security;
+using ProjectWall.Core.Storage;
+using Xunit;
+
+namespace ProjectWall.Tests;
+
+public class InteractiveAndAnimatedTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"pw_int_{Guid.NewGuid():N}");
+
+    public InteractiveAndAnimatedTests()
+    {
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [Theory]
+    [InlineData("GIF87a")]
+    [InlineData("GIF89a")]
+    public void ValidatesGif87aAndGif89aMagicBytes(string header)
+    {
+        var gifPath = Path.Combine(_tempDir, $"{header}.gif");
+        var bytes = new List<byte>();
+        bytes.AddRange(Encoding.ASCII.GetBytes(header));
+        // Minimal Logical Screen Descriptor (no GCT) + 1 Image Descriptor (0x2C) + Trailer (0x3B)
+        bytes.AddRange([0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00]);
+        bytes.Add(0x2C);
+        bytes.AddRange([0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+        bytes.AddRange([0x02, 0x00, 0x3B]);
+        File.WriteAllBytes(gifPath, bytes.ToArray());
+
+        var result = WallpaperValidator.ValidateFile(gifPath);
+        Assert.True(result.IsValid);
+        Assert.Equal(WallpaperKind.Static, result.Kind);
+    }
+
+    [Fact]
+    public void DetectsMultiFrameGifAndAnimatedWebpAsAnimatedImage()
+    {
+        var animGif = Path.Combine(_tempDir, "anim.gif");
+        var gifBytes = new List<byte>();
+        gifBytes.AddRange(Encoding.ASCII.GetBytes("GIF89a"));
+        gifBytes.AddRange([0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00]);
+        // Frame 1
+        gifBytes.Add(0x2C);
+        gifBytes.AddRange([0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+        gifBytes.AddRange([0x02, 0x01, 0x00, 0x00]);
+        // Frame 2
+        gifBytes.Add(0x2C);
+        gifBytes.AddRange([0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+        gifBytes.AddRange([0x02, 0x00, 0x3B]);
+        File.WriteAllBytes(animGif, gifBytes.ToArray());
+
+        var gifResult = WallpaperValidator.ValidateFile(animGif);
+        Assert.True(gifResult.IsValid);
+        Assert.Equal(WallpaperKind.AnimatedImage, gifResult.Kind);
+
+        var animWebp = Path.Combine(_tempDir, "anim.webp");
+        byte[] webpBytes =
+        [
+            (byte)'R', (byte)'I', (byte)'F', (byte)'F',
+            0x20, 0x00, 0x00, 0x00,
+            (byte)'W', (byte)'E', (byte)'B', (byte)'P',
+            (byte)'V', (byte)'P', (byte)'8', (byte)'X',
+            0x0A, 0x00, 0x00, 0x00,
+            0x02, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        ];
+        File.WriteAllBytes(animWebp, webpBytes);
+
+        var webpResult = WallpaperValidator.ValidateFile(animWebp);
+        Assert.True(webpResult.IsValid);
+        Assert.Equal(WallpaperKind.AnimatedImage, webpResult.Kind);
+    }
+
+    [Fact]
+    public void ValidatesApplyInteractivePresetAndUpdateEffectParamsIpc()
+    {
+        Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "-1|constellation_pulse"), out _));
+        Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "0|minimal_clock_grid"), out _));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "-1|unknown_preset"), out _));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "99|liquid_aurora"), out _));
+
+        var validUpdate = JsonSerializer.Serialize(new EffectParamsUpdate(Speed: 1.5, Intensity: 1.2, AccentHex: "#38BDF8", CursorReactive: true));
+        Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.UpdateEffectParams, validUpdate), out _));
+
+        var badSpeed = JsonSerializer.Serialize(new EffectParamsUpdate(Speed: 5.0));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.UpdateEffectParams, badSpeed), out _));
+
+        var badHex = JsonSerializer.Serialize(new EffectParamsUpdate(AccentHex: "not-a-hex"));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.UpdateEffectParams, badHex), out _));
+    }
+
+    [Fact]
+    public void AppSettingsRoundTripsInteractiveProperties()
+    {
+        var paths = new AppPaths(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "local"));
+        var settings = new AppSettings
+        {
+            ActiveWallpaperKind = WallpaperKind.Interactive,
+            ActiveInteractivePresetId = "cyber_horizon",
+            InteractiveSpeed = 1.75,
+            InteractiveIntensity = 1.35,
+            InteractiveAccentHex = "#FACC15",
+            InteractiveCursorReactive = false
+        };
+
+        settings.Save(paths);
+        var loaded = AppSettings.Load(paths);
+
+        Assert.Equal(WallpaperKind.Interactive, loaded.ActiveWallpaperKind);
+        Assert.Equal("cyber_horizon", loaded.ActiveInteractivePresetId);
+        Assert.Equal(1.75, loaded.InteractiveSpeed);
+        Assert.Equal(1.35, loaded.InteractiveIntensity);
+        Assert.Equal("#FACC15", loaded.InteractiveAccentHex);
+        Assert.False(loaded.InteractiveCursorReactive);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+                Directory.Delete(_tempDir, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+}

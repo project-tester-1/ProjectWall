@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using ProjectWall.Core.Media;
 
 namespace ProjectWall.Core.Storage;
 
@@ -31,6 +34,13 @@ public sealed class AppSettings
     public MultiMonitorMode MonitorMode { get; set; } = MultiMonitorMode.PrimaryOnly;
     public WallpaperFitMode FitMode { get; set; } = WallpaperFitMode.Fill;
     public string? ActiveWallpaperPath { get; set; }
+    public WallpaperKind ActiveWallpaperKind { get; set; } = WallpaperKind.Static;
+    public string? ActiveInteractivePresetId { get; set; }
+    public string? ActiveDynamicSceneId { get; set; }
+    public double InteractiveSpeed { get; set; } = 1.0;
+    public double InteractiveIntensity { get; set; } = 1.0;
+    public string InteractiveAccentHex { get; set; } = "#2563EB";
+    public bool InteractiveCursorReactive { get; set; } = true;
     public int ActiveMonitorIndex { get; set; } = -1;
     public DateTimeOffset? LastModifiedUtc { get; set; }
     public Dictionary<int, string> PerMonitorStaticWallpapers { get; set; } = [];
@@ -64,8 +74,30 @@ public sealed class AppSettings
     {
         paths.EnsureDirectoriesExist();
         var file = Path.Combine(paths.ConfigDir, "settings.json");
-        var tmp = file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, file, overwrite: true);
+        var keyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(file).ToLowerInvariant())))[..16];
+        using var mutex = new Mutex(false, $@"Local\ProjectWall.AppSettings.{keyHash}");
+        var acquired = false;
+        try
+        {
+            acquired = mutex.WaitOne(TimeSpan.FromSeconds(5));
+        }
+        catch (AbandonedMutexException)
+        {
+            acquired = true;
+        }
+
+        if (!acquired)
+            throw new TimeoutException("Timed out waiting for AppSettings cross-process mutex.");
+
+        try
+        {
+            var tmp = $"{file}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, file, overwrite: true);
+        }
+        finally
+        {
+            try { mutex.ReleaseMutex(); } catch { }
+        }
     }
 }

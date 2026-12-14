@@ -52,6 +52,7 @@ public static class WallpaperImporter
             {
                 var quarantinePath = Path.Combine(paths.QuarantineDir, $"{sha256}.quarantine");
                 File.Move(stagedPath, quarantinePath, overwrite: true);
+                EnforceQuarantineCap(paths.QuarantineDir);
                 return new ImportResult(false, $"Blocked and quarantined: {scan.Message}");
             }
 
@@ -78,7 +79,8 @@ public static class WallpaperImporter
                 folderName,
                 fileSizeBytes,
                 width,
-                height);
+                height,
+                contentCheck.Kind);
 
             store.AddOrUpdate(entry);
             return new ImportResult(true, scan.Message, entry);
@@ -209,11 +211,75 @@ public static class WallpaperImporter
         try
         {
             var logPath = Path.Combine(paths.LogsDir, "security.log");
+            RotateLogIfNeeded(logPath);
             var line = $"{DateTimeOffset.UtcNow:O} sha256={sha256} outcome={scan.Outcome} note={scan.Message}{Environment.NewLine}";
             File.AppendAllText(logPath, line);
         }
         catch
         {
+        }
+    }
+
+    public static void RotateLogIfNeeded(string logPath, long maxBytes = 2L * 1024 * 1024, int maxRotatedFiles = 3)
+    {
+        if (!File.Exists(logPath))
+            return;
+
+        var info = new FileInfo(logPath);
+        if (info.Length < maxBytes)
+            return;
+
+        if (maxRotatedFiles <= 0)
+        {
+            File.Delete(logPath);
+            return;
+        }
+
+        var oldest = $"{logPath}.{maxRotatedFiles}";
+        if (File.Exists(oldest))
+            File.Delete(oldest);
+
+        for (var i = maxRotatedFiles - 1; i >= 1; i--)
+        {
+            var src = $"{logPath}.{i}";
+            if (File.Exists(src))
+                File.Move(src, $"{logPath}.{i + 1}", overwrite: true);
+        }
+
+        File.Move(logPath, $"{logPath}.1", overwrite: true);
+    }
+
+    public static void EnforceQuarantineCap(string quarantineDir, int maxFiles = 20, long maxTotalBytes = 256L * 1024 * 1024)
+    {
+        if (!Directory.Exists(quarantineDir))
+            return;
+
+        var files = new DirectoryInfo(quarantineDir)
+            .GetFiles("*.quarantine")
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ThenByDescending(f => f.CreationTimeUtc)
+            .ToList();
+
+        long runningBytes = 0;
+        var kept = 0;
+        foreach (var file in files)
+        {
+            var withinCount = kept < maxFiles;
+            var withinBytes = kept == 0 || runningBytes + file.Length <= maxTotalBytes;
+            if (withinCount && withinBytes)
+            {
+                kept++;
+                runningBytes += file.Length;
+                continue;
+            }
+
+            try
+            {
+                file.Delete();
+            }
+            catch
+            {
+            }
         }
     }
 }

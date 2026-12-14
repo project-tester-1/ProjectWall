@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using ProjectWall.Core.Media;
+using ProjectWall.Core.Storage;
 using Vortice.MediaFoundation;
 
 namespace ProjectWall.Renderer.Media;
@@ -7,6 +9,9 @@ namespace ProjectWall.Renderer.Media;
 internal sealed class MfVideoDecoder : IMediaDecoder
 {
     private static readonly Guid MfReadwriteEnableHardwareTransforms = new("a634a91c-822b-41b9-a494-4de4643612b0");
+    private static readonly Lock MfInitLock = new();
+    private static bool _mfStarted;
+    private static bool _mfProcessExitHooked;
     private readonly IMFSourceReader _reader;
     private byte[] _frameBuffer;
     private bool _disposed;
@@ -18,14 +23,15 @@ internal sealed class MfVideoDecoder : IMediaDecoder
 
     public MfVideoDecoder(string filePath)
     {
-        MediaFactory.MFStartup();
+        EnsureMfStarted();
 
         try
         {
             _reader = CreateReader(filePath, enableHardware: true);
         }
-        catch
+        catch (Exception ex)
         {
+            LogHardwareFallback(ex);
             // Fall back to software transforms if the GPU MFT rejects this stream/resolution.
             _reader = CreateReader(filePath, enableHardware: false);
         }
@@ -140,6 +146,56 @@ internal sealed class MfVideoDecoder : IMediaDecoder
 
         _disposed = true;
         _reader.Dispose();
-        MediaFactory.MFShutdown();
+    }
+
+    private static void EnsureMfStarted()
+    {
+        lock (MfInitLock)
+        {
+            if (_mfStarted)
+                return;
+
+            MediaFactory.MFStartup();
+            _mfStarted = true;
+
+            if (!_mfProcessExitHooked)
+            {
+                _mfProcessExitHooked = true;
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => ShutdownMf();
+            }
+        }
+    }
+
+    private static void ShutdownMf()
+    {
+        lock (MfInitLock)
+        {
+            if (!_mfStarted)
+                return;
+
+            _mfStarted = false;
+            try
+            {
+                MediaFactory.MFShutdown();
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static void LogHardwareFallback(Exception ex)
+    {
+        var msg = $"{DateTimeOffset.UtcNow:O} Hardware transform fallback ({ex.GetType().Name}): {ex.Message}";
+        Trace.TraceWarning(msg);
+        try
+        {
+            var paths = new AppPaths();
+            paths.EnsureDirectoriesExist();
+            File.AppendAllText(Path.Combine(paths.LogsDir, "renderer_media.log"), msg + Environment.NewLine);
+        }
+        catch
+        {
+        }
     }
 }

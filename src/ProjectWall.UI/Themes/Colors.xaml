@@ -2,53 +2,58 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Midnight Royal (Navy / Royal Blue / Royal Gold) — Backgrounds & Surfaces -->
-    <SolidColorBrush x:Key="BgBrush" Color="#0B1020" />
-    <SolidColorBrush x:Key="SidebarBrush" Color="#0F1629" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#0D1324" />
-    <SolidColorBrush x:Key="CardBrush" Color="#131C33" />
-    <SolidColorBrush x:Key="HoverBrush" Color="#1B2847" />
-    <SolidColorBrush x:Key="PressedBrush" Color="#0E1526" />
-    <SolidColorBrush x:Key="InputBrush" Color="#0D1426" />
-    <SolidColorBrush x:Key="BorderBrush" Color="#25365C" />
-    <SolidColorBrush x:Key="HardShadowBrush" Color="#060913" />
+    <!-- Dark Neo-Brutalist Palette — High-Contrast Surfaces & Ink Borders -->
+    <SolidColorBrush x:Key="BgBrush" Color="#12182B" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#172038" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#172038" />
+    <SolidColorBrush x:Key="CardBrush" Color="#1D2847" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#26355C" />
+    <SolidColorBrush x:Key="PressedBrush" Color="#12182B" />
+    <SolidColorBrush x:Key="InputBrush" Color="#0F1629" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#03050A" />
+    <SolidColorBrush x:Key="AccentBorderBrush" Color="#4F6DB8" />
+    <SolidColorBrush x:Key="HardShadowBrush" Color="#03050A" />
 
-    <!-- Royal Blue — Primary Identity -->
+    <!-- Primary Accent — Royal Electric Blue -->
     <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#3B82F6" />
     <SolidColorBrush x:Key="AccentPressedBrush" Color="#1D4ED8" />
-    <SolidColorBrush x:Key="MutedPurpleBrush" Color="#1E3A8A" />
+    <SolidColorBrush x:Key="MutedPurpleBrush" Color="#4F6DB8" />
     <SolidColorBrush x:Key="SelectedBgBrush" Color="#172554" />
 
-    <!-- Royal Gold — Secondary Accent -->
-    <SolidColorBrush x:Key="GoldBrush" Color="#E5B85C" />
-    <SolidColorBrush x:Key="GoldHoverBrush" Color="#F3C86A" />
-    <SolidColorBrush x:Key="GoldPressedBrush" Color="#C99A3F" />
-    <SolidColorBrush x:Key="MutedGoldBrush" Color="#85682B" />
-    <SolidColorBrush x:Key="GoldBgBrush" Color="#2A2215" />
+    <!-- Secondary Accent — Anime Cyber Gold -->
+    <SolidColorBrush x:Key="GoldBrush" Color="#FACC15" />
+    <SolidColorBrush x:Key="GoldHoverBrush" Color="#FDE047" />
+    <SolidColorBrush x:Key="GoldPressedBrush" Color="#EAB308" />
+    <SolidColorBrush x:Key="MutedGoldBrush" Color="#E5B85C" />
+    <SolidColorBrush x:Key="GoldBgBrush" Color="#2B2410" />
 
-    <!-- Crimson Red — Alert & Destructive Accent -->
-    <SolidColorBrush x:Key="DangerTextBrush" Color="#E05260" />
-    <SolidColorBrush x:Key="CrimsonHoverBrush" Color="#F06B77" />
-    <SolidColorBrush x:Key="CrimsonPressedBrush" Color="#BF3948" />
-    <SolidColorBrush x:Key="DangerBorderBrush" Color="#783740" />
-    <SolidColorBrush x:Key="DangerHoverBrush" Color="#382127" />
+    <!-- Destructive Accent — Crimson -->
+    <SolidColorBrush x:Key="DangerTextBrush" Color="#F43F5E" />
+    <SolidColorBrush x:Key="CrimsonHoverBrush" Color="#FB7185" />
+    <SolidColorBrush x:Key="CrimsonPressedBrush" Color="#E11D48" />
+    <SolidColorBrush x:Key="DangerBorderBrush" Color="#03050A" />
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="#3B1220" />
+
+    <!-- Disabled Controls (Readable Slate) -->
+    <SolidColorBrush x:Key="DisabledBgBrush" Color="#26314F" />
+    <SolidColorBrush x:Key="DisabledBorderBrush" Color="#475569" />
 
     <!-- Text Hierarchy -->
-    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F1F5F9" />
-    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#94A3B8" />
-    <SolidColorBrush x:Key="MutedTextBrush" Color="#64748B" />
-    <SolidColorBrush x:Key="DisabledTextBrush" Color="#475569" />
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#CBD5E1" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#94A3B8" />
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#94A3B8" />
 
     <!-- Semantic Operational States -->
     <SolidColorBrush x:Key="SuccessBrush" Color="#22C55E" />
-    <SolidColorBrush x:Key="WarningBrush" Color="#E5B85C" />
-    <SolidColorBrush x:Key="ErrorBrush" Color="#E05260" />
-    <SolidColorBrush x:Key="InfoBrush" Color="#60A5FA" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#FACC15" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#F43F5E" />
+    <SolidColorBrush x:Key="InfoBrush" Color="#38BDF8" />
 
     <!-- Typography & Neo-Brutalist Geometry Tokens -->
     <FontFamily x:Key="AppFontFamily">Inter, IBM Plex Sans, Segoe UI</FontFamily>
     <FontFamily x:Key="MonoFontFamily">IBM Plex Mono, Consolas, Courier New</FontFamily>
-    <sys:Double x:Key="ControlMinHeight">30</sys:Double>
-    <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+    <sys:Double x:Key="ControlMinHeight">32</sys:Double>
+    <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
 </ResourceDictionary>

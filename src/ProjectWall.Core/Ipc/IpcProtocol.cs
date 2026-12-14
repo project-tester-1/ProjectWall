@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using ProjectWall.Core.Media;
 using ProjectWall.Core.Security;
 
 namespace ProjectWall.Core.Ipc;
@@ -17,7 +18,11 @@ public enum IpcCommandType
     GetMonitorCount,
     Shutdown,
     GetDiagnostics,
-    SetDesktopIconsVisible
+    SetDesktopIconsVisible,
+    ApplyInteractivePreset,
+    UpdateEffectParams,
+    ApplyDynamicScene,
+    PreviewDynamicSceneParams
 }
 
 public sealed record RendererDiagnostics(
@@ -33,8 +38,8 @@ public sealed record IpcResponse(bool Ok, string Message);
 
 public static class IpcProtocol
 {
-    public const int MaxRequestBytes = 4096;
-    public const int MaxPayloadLength = 2048;
+    public const int MaxRequestBytes = 8192;
+    public const int MaxPayloadLength = 4096;
 
     public static string GetPipeName()
     {
@@ -103,6 +108,133 @@ public static class IpcProtocol
                     return false;
                 }
                 break;
+
+            case IpcCommandType.ApplyInteractivePreset:
+                if (string.IsNullOrWhiteSpace(request.Payload))
+                {
+                    error = "Interactive preset payload is required.";
+                    return false;
+                }
+
+                var presetSep = request.Payload.IndexOf('|');
+                var presetId = request.Payload;
+                if (presetSep >= 0)
+                {
+                    if (!int.TryParse(request.Payload[..presetSep], out var presetMonIdx) || presetMonIdx < -1 || presetMonIdx > 16)
+                    {
+                        error = "Invalid monitor index.";
+                        return false;
+                    }
+                    presetId = request.Payload[(presetSep + 1)..];
+                }
+
+                if (InteractivePresets.FindById(presetId) is null)
+                {
+                    error = "Unknown interactive preset.";
+                    return false;
+                }
+                break;
+
+            case IpcCommandType.UpdateEffectParams:
+                if (string.IsNullOrWhiteSpace(request.Payload))
+                {
+                    error = "Effect parameters payload is required.";
+                    return false;
+                }
+
+                EffectParamsUpdate? effectUpdate;
+                try
+                {
+                    effectUpdate = JsonSerializer.Deserialize<EffectParamsUpdate>(request.Payload);
+                }
+                catch
+                {
+                    error = "Malformed effect parameters JSON.";
+                    return false;
+                }
+
+                if (effectUpdate is null)
+                {
+                    error = "Effect parameters payload is empty.";
+                    return false;
+                }
+
+                if (effectUpdate.Speed is < 0.2 or > 2.5)
+                {
+                    error = "Interactive speed must be between 0.2 and 2.5.";
+                    return false;
+                }
+
+                if (effectUpdate.Intensity is < 0.1 or > 2.0)
+                {
+                    error = "Interactive intensity must be between 0.1 and 2.0.";
+                    return false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(effectUpdate.AccentHex) && !IsValidHexColor(effectUpdate.AccentHex))
+                {
+                    error = "Accent color must be a #RRGGBB hex value.";
+                    return false;
+                }
+                break;
+
+            case IpcCommandType.ApplyDynamicScene:
+                if (string.IsNullOrWhiteSpace(request.Payload))
+                {
+                    error = "Dynamic scene payload is required.";
+                    return false;
+                }
+
+                var dynSep = request.Payload.IndexOf('|');
+                var dynId = request.Payload;
+                if (dynSep >= 0)
+                {
+                    if (!int.TryParse(request.Payload[..dynSep], out var dynMonIdx) || dynMonIdx < -1 || dynMonIdx > 16)
+                    {
+                        error = "Invalid monitor index.";
+                        return false;
+                    }
+                    dynId = request.Payload[(dynSep + 1)..];
+                }
+
+                if (string.IsNullOrWhiteSpace(dynId) || dynId.Length > 64)
+                {
+                    error = "Invalid dynamic scene identifier.";
+                    return false;
+                }
+                break;
+
+            case IpcCommandType.PreviewDynamicSceneParams:
+                if (string.IsNullOrWhiteSpace(request.Payload))
+                {
+                    error = "Dynamic scene recipe payload is required.";
+                    return false;
+                }
+
+                DynamicSceneRecipe? recipe;
+                try
+                {
+                    recipe = JsonSerializer.Deserialize<DynamicSceneRecipe>(request.Payload);
+                }
+                catch
+                {
+                    error = "Malformed dynamic scene recipe JSON.";
+                    return false;
+                }
+
+                if (recipe is null || string.IsNullOrWhiteSpace(recipe.SourceImagePath))
+                {
+                    error = "Dynamic scene source image is required.";
+                    return false;
+                }
+
+                var srcCheck = WallpaperValidator.ValidateSourcePath(recipe.SourceImagePath);
+                if (!srcCheck.IsValid || srcCheck.IsVideo)
+                {
+                    error = srcCheck.IsVideo ? "Dynamic scenes require a static image source." : srcCheck.Reason;
+                    return false;
+                }
+                break;
         }
 
         error = string.Empty;
@@ -168,5 +300,20 @@ public static class IpcProtocol
         {
             return new IpcResponse(false, ex.Message);
         }
+    }
+
+    private static bool IsValidHexColor(string hex)
+    {
+        if (hex.Length != 7 || hex[0] != '#')
+            return false;
+
+        for (var i = 1; i < 7; i++)
+        {
+            var c = hex[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+                return false;
+        }
+
+        return true;
     }
 }

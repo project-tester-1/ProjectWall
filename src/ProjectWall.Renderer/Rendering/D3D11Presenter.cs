@@ -24,6 +24,12 @@ internal sealed class D3D11Presenter : IDisposable
     private int _targetHeight;
 
     public WallpaperFitMode FitMode { get; set; } = WallpaperFitMode.Fill;
+    internal ID3D11Device Device => _device;
+    internal ID3D11DeviceContext Context => _context;
+    internal IDXGISwapChain1 SwapChain => _swapChain;
+    internal ID3D11RenderTargetView RenderTargetView => _renderTargetView;
+    internal int TargetWidth => _targetWidth;
+    internal int TargetHeight => _targetHeight;
 
     public D3D11Presenter(IntPtr hwnd, int width, int height)
     {
@@ -61,7 +67,7 @@ internal sealed class D3D11Presenter : IDisposable
         _renderTargetView = CreateRenderTargetView();
     }
 
-    public unsafe void PresentFrame(in DecodedFrame frame)
+    public unsafe void PresentFrame(in DecodedFrame frame, bool syncVBlank = true)
     {
         if (frame.Width <= 0 || frame.Height <= 0 || frame.BgraPixels.Length == 0)
             return;
@@ -87,7 +93,7 @@ internal sealed class D3D11Presenter : IDisposable
             _context.CopySubresourceRegion(backBuffer, 0, 0, 0, 0, _stagingTexture!, 0, new Box(0, 0, 0, copyW, copyH, 1));
         }
 
-        _swapChain.Present(1, PresentFlags.None);
+        _swapChain.Present(syncVBlank ? 1u : 0u, PresentFlags.None);
     }
 
     private bool TryVideoProcessorScale(ID3D11Texture2D backBuffer)
@@ -135,7 +141,7 @@ internal sealed class D3D11Presenter : IDisposable
         }
     }
 
-    private static (Rectangle Src, Rectangle Dst) ComputeFitRects(int srcW, int srcH, int dstW, int dstH, WallpaperFitMode mode)
+    internal static (Rectangle Src, Rectangle Dst) ComputeFitRects(int srcW, int srcH, int dstW, int dstH, WallpaperFitMode mode)
     {
         switch (mode)
         {

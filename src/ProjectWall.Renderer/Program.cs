@@ -22,6 +22,14 @@ internal static class Program
         var paths = new AppPaths();
         try
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, e) => LogFatalStartup(paths, e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                if (e.ExceptionObject is Exception ex)
+                    LogFatalStartup(paths, ex);
+            };
+
             ApplicationConfiguration.Initialize();
             var initialPath = args.Length > 0 ? args[0] : null;
             using var context = new TrayApplicationContext(paths, initialPath);

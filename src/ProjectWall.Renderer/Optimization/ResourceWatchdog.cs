@@ -10,6 +10,9 @@ internal sealed partial class ResourceWatchdog : IDisposable
     private readonly System.Windows.Forms.Timer _timer;
     private readonly Process _currentProcess;
     private readonly List<PerformanceCounter> _gpuCounters = [];
+    private readonly Lock _gpuLock = new();
+    private DateTimeOffset _lastGpuRefreshUtc = DateTimeOffset.UtcNow;
+    private int _gpuRefreshInFlight;
     private ulong _prevIdle;
     private ulong _prevKernel;
     private ulong _prevUser;
@@ -42,13 +45,26 @@ internal sealed partial class ResourceWatchdog : IDisposable
         var cpuPercent = SampleCpuPercent();
         var gpuPercent = SampleGpuPercent();
 
-        var action = _evaluator.Evaluate(cpuPercent, gpuPercent, ramMb, DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+        if ((now - _lastGpuRefreshUtc).TotalSeconds >= 15 &&
+            Interlocked.CompareExchange(ref _gpuRefreshInFlight, 1, 0) == 0)
+        {
+            _lastGpuRefreshUtc = now;
+            _ = Task.Run(() =>
+            {
+                try { InitializeGpuCounters(); }
+                finally { Interlocked.Exchange(ref _gpuRefreshInFlight, 0); }
+            });
+        }
+
+        var action = _evaluator.Evaluate(cpuPercent, gpuPercent, ramMb, now);
         if (action != WatchdogAction.None)
             ActionTriggered?.Invoke(action, cpuPercent, gpuPercent, ramMb);
     }
 
-    private void InitializeGpuCounters()
+    internal void InitializeGpuCounters()
     {
+        var counters = new List<PerformanceCounter>();
         try
         {
             if (!PerformanceCounterCategory.Exists("GPU Engine"))
@@ -62,36 +78,56 @@ internal sealed partial class ResourceWatchdog : IDisposable
 
                 var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", instance, readOnly: true);
                 _ = counter.NextValue();
-                _gpuCounters.Add(counter);
-                if (_gpuCounters.Count >= 16)
+                counters.Add(counter);
+                if (counters.Count >= 16)
                     break;
+            }
+
+            lock (_gpuLock)
+            {
+                if (_disposed)
+                {
+                    foreach (var counter in counters)
+                        counter.Dispose();
+                    return;
+                }
+
+                foreach (var oldCounter in _gpuCounters)
+                    oldCounter.Dispose();
+                _gpuCounters.Clear();
+                _gpuCounters.AddRange(counters);
             }
         }
         catch
         {
+            foreach (var counter in counters)
+                counter.Dispose();
             DisposeGpuCounters();
         }
     }
 
-    private double SampleGpuPercent()
+    internal double SampleGpuPercent()
     {
-        if (_gpuCounters.Count == 0)
-            return 0.0;
-
-        var total = 0.0;
-        for (var i = 0; i < _gpuCounters.Count; i++)
+        lock (_gpuLock)
         {
-            try
-            {
-                total += _gpuCounters[i].NextValue();
-            }
-            catch
-            {
-                // Instance may disappear when a process exits; ignore safely.
-            }
-        }
+            if (_disposed || _gpuCounters.Count == 0)
+                return 0.0;
 
-        return Math.Clamp(total, 0.0, 100.0);
+            var total = 0.0;
+            for (var i = 0; i < _gpuCounters.Count; i++)
+            {
+                try
+                {
+                    total += _gpuCounters[i].NextValue();
+                }
+                catch
+                {
+                    // Instance may disappear when a process exits; ignore safely.
+                }
+            }
+
+            return Math.Clamp(total, 0.0, 100.0);
+        }
     }
 
     private double SampleCpuPercent()
@@ -129,22 +165,31 @@ internal sealed partial class ResourceWatchdog : IDisposable
 
     private void DisposeGpuCounters()
     {
-        foreach (var counter in _gpuCounters)
-            counter.Dispose();
-        _gpuCounters.Clear();
+        lock (_gpuLock)
+        {
+            foreach (var counter in _gpuCounters)
+                counter.Dispose();
+            _gpuCounters.Clear();
+        }
     }
 
     private static ulong ToUInt64(FILETIME ft) => ((ulong)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
+        lock (_gpuLock)
+        {
+            if (_disposed)
+                return;
 
-        _disposed = true;
+            _disposed = true;
+            foreach (var counter in _gpuCounters)
+                counter.Dispose();
+            _gpuCounters.Clear();
+        }
+
         _timer.Stop();
         _timer.Dispose();
-        DisposeGpuCounters();
         _currentProcess.Dispose();
     }
 

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using ProjectWall.Core.Media;
 
 namespace ProjectWall.Core.Security;
 
@@ -13,7 +14,11 @@ public enum ValidationStatus
     IoError
 }
 
-public sealed record ValidationResult(ValidationStatus Status, string Reason, bool IsVideo = false)
+public sealed record ValidationResult(
+    ValidationStatus Status,
+    string Reason,
+    bool IsVideo = false,
+    WallpaperKind Kind = WallpaperKind.Static)
 {
     public bool IsValid => Status == ValidationStatus.Valid;
 }
@@ -24,7 +29,7 @@ public static class WallpaperValidator
 
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".png", ".jpg", ".jpeg", ".bmp", ".webp"
+        ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"
     };
 
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -89,7 +94,7 @@ public static class WallpaperValidator
         if (!ImageExtensions.Contains(ext) && !VideoExtensions.Contains(ext))
             return new ValidationResult(ValidationStatus.UnsupportedFormat, $"Extension '{ext}' is not supported.");
 
-        return new ValidationResult(ValidationStatus.Valid, "Path validated.", VideoExtensions.Contains(ext));
+        return new ValidationResult(ValidationStatus.Valid, "Path validated.", VideoExtensions.Contains(ext), VideoExtensions.Contains(ext) ? WallpaperKind.Video : WallpaperKind.Static);
     }
 
     public static ValidationResult ValidateFile(
@@ -134,15 +139,138 @@ public static class WallpaperValidator
             ".webp" => bytesRead >= 12 &&
                        header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 &&
                        header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50,
+            ".gif" => bytesRead >= 6 &&
+                      header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38 &&
+                      (header[4] == 0x37 || header[4] == 0x39) && header[5] == 0x61,
             ".mp4" or ".m4v" or ".mov" => IsIsoBmff(header[..bytesRead]),
             ".wmv" => bytesRead >= 16 &&
                       BinaryPrimitives.ReadUInt32LittleEndian(header) == 0x75B22630,
             _ => false
         };
 
-        return matches
-            ? new ValidationResult(ValidationStatus.Valid, "Validated.", isVideo)
-            : new ValidationResult(ValidationStatus.SignatureMismatch, $"File signature does not match '{ext}'.");
+        if (!matches)
+            return new ValidationResult(ValidationStatus.SignatureMismatch, $"File signature does not match '{ext}'.");
+
+        var kind = isVideo
+            ? WallpaperKind.Video
+            : DetectAnimatedImage(fullPath, ext)
+                ? WallpaperKind.AnimatedImage
+                : WallpaperKind.Static;
+
+        return new ValidationResult(ValidationStatus.Valid, "Validated.", isVideo, kind);
+    }
+
+    public static WallpaperKind DetectWallpaperKind(string filePath, string? expectedExtensionOverride = null)
+    {
+        var ext = (expectedExtensionOverride ?? Path.GetExtension(filePath)).ToLowerInvariant();
+        if (VideoExtensions.Contains(ext))
+            return WallpaperKind.Video;
+
+        if (ext is ".gif" or ".webp" && File.Exists(filePath) && DetectAnimatedImage(filePath, ext))
+            return WallpaperKind.AnimatedImage;
+
+        return WallpaperKind.Static;
+    }
+
+    private static bool DetectAnimatedImage(string fullPath, string ext)
+    {
+        try
+        {
+            if (ext.Equals(".gif", StringComparison.OrdinalIgnoreCase))
+                return HasMultipleGifFrames(fullPath);
+
+            if (ext.Equals(".webp", StringComparison.OrdinalIgnoreCase))
+                return IsAnimatedWebp(fullPath);
+        }
+        catch
+        {
+        }
+
+        return false;
+    }
+
+    private static bool IsAnimatedWebp(string fullPath)
+    {
+        Span<byte> buf = stackalloc byte[32];
+        using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var read = fs.Read(buf);
+        if (read < 21)
+            return false;
+
+        // VP8X extended WebP header stores the animation flag in bit 1 (0x02) of byte 20.
+        if (buf[12] == (byte)'V' && buf[13] == (byte)'P' && buf[14] == (byte)'8' && buf[15] == (byte)'X')
+            return (buf[20] & 0x02) != 0;
+
+        return false;
+    }
+
+    private static bool HasMultipleGifFrames(string fullPath)
+    {
+        using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Span<byte> header = stackalloc byte[13];
+        if (fs.Read(header) < 13)
+            return false;
+
+        if ((header[10] & 0x80) != 0)
+        {
+            var gctSize = 3 * (1 << ((header[10] & 0x07) + 1));
+            fs.Seek(gctSize, SeekOrigin.Current);
+        }
+
+        Span<byte> imgDesc = stackalloc byte[9];
+        var frameCount = 0;
+        while (fs.Position < fs.Length)
+        {
+            var marker = fs.ReadByte();
+            if (marker < 0 || marker == 0x3B)
+                break;
+
+            if (marker == 0x2C)
+            {
+                frameCount++;
+                if (frameCount > 1)
+                    return true;
+
+                if (fs.Read(imgDesc) < 9)
+                    break;
+
+                if ((imgDesc[8] & 0x80) != 0)
+                {
+                    var lctSize = 3 * (1 << ((imgDesc[8] & 0x07) + 1));
+                    fs.Seek(lctSize, SeekOrigin.Current);
+                }
+
+                // Skip LZW minimum code size byte, then sub-blocks.
+                if (fs.ReadByte() < 0)
+                    break;
+
+                SkipGifSubBlocks(fs);
+            }
+            else if (marker == 0x21)
+            {
+                if (fs.ReadByte() < 0)
+                    break;
+
+                SkipGifSubBlocks(fs);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private static void SkipGifSubBlocks(Stream fs)
+    {
+        while (true)
+        {
+            var len = fs.ReadByte();
+            if (len <= 0)
+                break;
+            fs.Seek(len, SeekOrigin.Current);
+        }
     }
 
     private static ValidationResult ValidateSourcePathForContent(

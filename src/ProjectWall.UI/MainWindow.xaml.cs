@@ -7,12 +7,14 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ProjectWall.Core;
 using ProjectWall.Core.Ipc;
+using ProjectWall.Core.Media;
 using ProjectWall.Core.Security;
 using ProjectWall.Core.Storage;
 
@@ -33,11 +35,15 @@ public partial class MainWindow : Window
     {
         All,
         Images,
-        Videos
+        Videos,
+        Animated,
+        Interactive,
+        Dynamic
     }
 
     private readonly AppPaths _paths;
     private readonly LibraryStore _libraryStore;
+    private readonly DynamicSceneStore _dynamicSceneStore;
     private readonly HashSet<string> _selectedIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _dashboardTimer;
     private AppSettings _settings;
@@ -48,7 +54,10 @@ public partial class MainWindow : Window
     private bool _isListView;
     private bool _isImporting;
     private bool _isStartingRenderer;
+    private bool _suppressEffectSync;
     private string? _lastSelectedId;
+    private IntPtr _smallIconHandle;
+    private IntPtr _bigIconHandle;
 
     public MainWindow()
     {
@@ -56,12 +65,13 @@ public partial class MainWindow : Window
         _paths = new AppPaths();
         _paths.EnsureDirectoriesExist();
         _libraryStore = new LibraryStore(_paths);
+        _dynamicSceneStore = new DynamicSceneStore(_paths);
         _settings = AppSettings.Load(_paths);
 
         MonitorModeCombo.ItemsSource = Enum.GetValues<MultiMonitorMode>();
         FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
         FitModeCombo.SelectedItem = _settings.FitMode;
-        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos" };
+        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic" };
         MediaFilterCombo.SelectedIndex = 0;
 
         SortModeCombo.ItemsSource = new[]
@@ -87,6 +97,117 @@ public partial class MainWindow : Window
             _ = EnsureRendererRunningOnStartupAsync();
         };
     }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        ApplyWin32TaskbarIcons();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_smallIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(_smallIconHandle);
+            _smallIconHandle = IntPtr.Zero;
+        }
+        if (_bigIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(_bigIconHandle);
+            _bigIconHandle = IntPtr.Zero;
+        }
+        base.OnClosed(e);
+    }
+
+    private void ApplyWin32TaskbarIcons()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        try
+        {
+            var res = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/ProjectWall.ico"));
+            if (res?.Stream is null)
+                return;
+
+            using var stream = res.Stream;
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var icoBytes = ms.ToArray();
+
+            _smallIconHandle = CreateIconFromIcoData(icoBytes, 16);
+            _bigIconHandle = CreateIconFromIcoData(icoBytes, 48);
+
+            if (_smallIconHandle != IntPtr.Zero)
+                SendMessage(hwnd, WmSetIcon, (IntPtr)IconSmall, _smallIconHandle);
+            if (_bigIconHandle != IntPtr.Zero)
+                SendMessage(hwnd, WmSetIcon, (IntPtr)IconBig, _bigIconHandle);
+        }
+        catch
+        {
+        }
+    }
+
+    private static IntPtr CreateIconFromIcoData(byte[] icoBytes, int targetSize)
+    {
+        if (icoBytes.Length < 6)
+            return IntPtr.Zero;
+
+        var count = BitConverter.ToUInt16(icoBytes, 4);
+        var bestOffset = 0;
+        var bestLen = 0;
+        var bestDiff = int.MaxValue;
+
+        for (var i = 0; i < count; i++)
+        {
+            var dirOffset = 6 + i * 16;
+            if (dirOffset + 16 > icoBytes.Length)
+                break;
+
+            var w = icoBytes[dirOffset] == 0 ? 256 : icoBytes[dirOffset];
+            var len = BitConverter.ToInt32(icoBytes, dirOffset + 8);
+            var imgOffset = BitConverter.ToInt32(icoBytes, dirOffset + 12);
+            if (imgOffset < 0 || len <= 0 || imgOffset + len > icoBytes.Length)
+                continue;
+
+            var diff = Math.Abs(w - targetSize);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                bestOffset = imgOffset;
+                bestLen = len;
+            }
+        }
+
+        if (bestLen <= 0)
+            return IntPtr.Zero;
+
+        var frameBytes = new byte[bestLen];
+        Buffer.BlockCopy(icoBytes, bestOffset, frameBytes, 0, bestLen);
+        return CreateIconFromResourceEx(frameBytes, (uint)frameBytes.Length, true, 0x00030000, targetSize, targetSize, 0);
+    }
+
+    private const int WmSetIcon = 0x0080;
+    private const int IconSmall = 0;
+    private const int IconBig = 1;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr CreateIconFromResourceEx(
+        byte[] presbits,
+        uint dwResSize,
+        [MarshalAs(UnmanagedType.Bool)] bool fIcon,
+        uint dwVer,
+        int cxDesired,
+        int cyDesired,
+        uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
@@ -538,6 +659,7 @@ public partial class MainWindow : Window
     private void RefreshLibraryList()
     {
         _libraryStore.Load();
+        _dynamicSceneStore.Load();
         var borderBrush = (Brush)FindResource("BorderBrush");
         var accentBrush = (Brush)FindResource("AccentBrush");
         var cardBrush = (Brush)FindResource("CardBrush");
@@ -579,6 +701,8 @@ public partial class MainWindow : Window
                         var isSelected = _selectedIds.Contains($"folder:{g.Key}");
                         return new LibraryCardView(
                             IsFolder: true,
+                            IsInteractive: false,
+                            IsDynamic: false,
                             Id: $"folder:{g.Key}",
                             DisplayName: g.Key,
                             StoredPath: string.Empty,
@@ -591,12 +715,88 @@ public partial class MainWindow : Window
                             SizeAndValidation: $"{FormatBytes(totalSize)} • Verified",
                             ScanTooltip: "Imported folder collection",
                             PrimaryActionText: "Open",
-                            PlaceholderLabel: $"Folder ({g.Count()})",
+                            PlaceholderLabel: string.Empty,
+                            FolderHeroVisibility: Visibility.Visible,
+                            FolderCountText: $"{g.Count()} ITEMS",
                             PreviewMenuVisibility: Visibility.Collapsed,
+                            MakeDynamicVisibility: Visibility.Collapsed,
+                            DynamicBadgeVisibility: Visibility.Collapsed,
                             ScanDotBrush: successBrush,
                             CardBorderBrush: isSelected ? accentBrush : borderBrush,
                             CardBackground: isSelected ? selectedBrush : cardBrush,
                             Thumbnail: null);
+                    })
+                : [];
+
+            var interactiveCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Interactive)
+                ? InteractivePresets.All
+                    .Where(p => string.IsNullOrEmpty(query) || p.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .Select(p =>
+                    {
+                        var isSelected = _selectedIds.Contains(p.Id);
+                        return new LibraryCardView(
+                            IsFolder: false,
+                            IsInteractive: true,
+                            IsDynamic: false,
+                            Id: p.Id,
+                            DisplayName: p.Name,
+                            StoredPath: string.Empty,
+                            IsVideo: false,
+                            FileSizeBytes: 0,
+                            ImportedAtUtc: DateTimeOffset.UtcNow,
+                            TypeAndResolution: "Interactive • GPU Shader",
+                            SizeText: "Built-in",
+                            ValidationText: "INTERACTIVE",
+                            SizeAndValidation: "GPU Shader • INTERACTIVE",
+                            ScanTooltip: p.Description,
+                            PrimaryActionText: "Set as Wallpaper",
+                            PlaceholderLabel: "INTERACTIVE",
+                            FolderHeroVisibility: Visibility.Collapsed,
+                            FolderCountText: string.Empty,
+                            PreviewMenuVisibility: Visibility.Collapsed,
+                            MakeDynamicVisibility: Visibility.Collapsed,
+                            DynamicBadgeVisibility: Visibility.Collapsed,
+                            ScanDotBrush: (Brush)FindResource("GoldBrush"),
+                            CardBorderBrush: isSelected ? accentBrush : borderBrush,
+                            CardBackground: isSelected ? selectedBrush : cardBrush,
+                            Thumbnail: null);
+                    })
+                : [];
+
+            var dynamicCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Dynamic)
+                ? _dynamicSceneStore.Recipes
+                    .Where(r => string.IsNullOrEmpty(query) || r.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .Select(r =>
+                    {
+                        var cardId = $"dyn:{r.Id}";
+                        var isSelected = _selectedIds.Contains(cardId);
+                        var thumb = File.Exists(r.SourceImagePath) ? LoadThumbnail(r.SourceImagePath, false) : null;
+                        return new LibraryCardView(
+                            IsFolder: false,
+                            IsInteractive: false,
+                            IsDynamic: true,
+                            Id: cardId,
+                            DisplayName: r.Name,
+                            StoredPath: r.SourceImagePath,
+                            IsVideo: false,
+                            FileSizeBytes: 0,
+                            ImportedAtUtc: r.CreatedAtUtc,
+                            TypeAndResolution: $"Dynamic • {r.PresetStyle}",
+                            SizeText: "Recipe",
+                            ValidationText: "DYNAMIC",
+                            SizeAndValidation: $"{r.PresetStyle} • DYNAMIC",
+                            ScanTooltip: $"Dynamic scene based on {Path.GetFileName(r.SourceImagePath)}",
+                            PrimaryActionText: "Set as Wallpaper",
+                            PlaceholderLabel: string.Empty,
+                            FolderHeroVisibility: Visibility.Collapsed,
+                            FolderCountText: string.Empty,
+                            PreviewMenuVisibility: Visibility.Collapsed,
+                            MakeDynamicVisibility: Visibility.Visible,
+                            DynamicBadgeVisibility: Visibility.Visible,
+                            ScanDotBrush: (Brush)FindResource("GoldBrush"),
+                            CardBorderBrush: isSelected ? accentBrush : borderBrush,
+                            CardBackground: isSelected ? selectedBrush : cardBrush,
+                            Thumbnail: thumb);
                     })
                 : [];
 
@@ -606,7 +806,7 @@ public partial class MainWindow : Window
                 .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, selectedBrush, successBrush, warningBrush, errorBrush));
 
-            cards = SortCards(folderCards).Concat(SortCards(looseCards)).ToList();
+            cards = SortCards(folderCards).Concat(dynamicCards).Concat(interactiveCards).Concat(SortCards(looseCards)).ToList();
         }
 
         LibraryGridControl.ItemsSource = _isListView ? null : cards;
@@ -646,7 +846,55 @@ public partial class MainWindow : Window
         DetailScanText.Text = $"Status: {card.ScanTooltip}";
         DetailPrimaryBtn.Content = card.PrimaryActionText;
         DetailPreviewBtn.Visibility = card.PreviewMenuVisibility;
+        DetailMakeDynamicBtn.Visibility = card.MakeDynamicVisibility;
+        DetailRemoveBtn.Visibility = card.IsInteractive ? Visibility.Collapsed : Visibility.Visible;
+        InteractiveControlsPanel.Visibility = card.IsInteractive ? Visibility.Visible : Visibility.Collapsed;
+        if (card.IsInteractive)
+        {
+            _suppressEffectSync = true;
+            try
+            {
+                InteractiveSpeedSlider.Value = Math.Clamp(_settings.InteractiveSpeed, 0.2, 2.5);
+                InteractiveIntensitySlider.Value = Math.Clamp(_settings.InteractiveIntensity, 0.1, 2.0);
+                InteractiveSpeedValue.Text = $"{InteractiveSpeedSlider.Value:0.0}x";
+                InteractiveIntensityValue.Text = $"{InteractiveIntensitySlider.Value:0.0}x";
+                InteractiveCursorBox.IsChecked = _settings.InteractiveCursorReactive;
+            }
+            finally
+            {
+                _suppressEffectSync = false;
+            }
+        }
         DetailsPanel.Tag = card;
+    }
+
+    private async void OnInteractiveSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_suppressEffectSync && IsLoaded)
+            await SendInteractiveParamsUpdateAsync();
+    }
+
+    private async void OnInteractiveCheckChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressEffectSync && IsLoaded)
+            await SendInteractiveParamsUpdateAsync();
+    }
+
+    private async Task SendInteractiveParamsUpdateAsync()
+    {
+        var speed = Math.Round(Math.Clamp(InteractiveSpeedSlider.Value, 0.2, 2.5), 2);
+        var intensity = Math.Round(Math.Clamp(InteractiveIntensitySlider.Value, 0.1, 2.0), 2);
+        var cursorReactive = InteractiveCursorBox.IsChecked == true;
+
+        InteractiveSpeedValue.Text = $"{speed:0.0}x";
+        InteractiveIntensityValue.Text = $"{intensity:0.0}x";
+
+        _settings.InteractiveSpeed = speed;
+        _settings.InteractiveIntensity = intensity;
+        _settings.InteractiveCursorReactive = cursorReactive;
+
+        var payload = JsonSerializer.Serialize(new EffectParamsUpdate(speed, intensity, null, cursorReactive));
+        await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.UpdateEffectParams, payload));
     }
 
     private async void OnDetailPrimaryClick(object sender, RoutedEventArgs e)
@@ -669,8 +917,11 @@ public partial class MainWindow : Window
 
     private bool MatchesFilter(LibraryEntry e) => _mediaFilter switch
     {
-        MediaTypeFilter.Images => !e.IsVideo,
+        MediaTypeFilter.Images => !e.IsVideo && e.Kind != WallpaperKind.AnimatedImage && WallpaperValidator.DetectWallpaperKind(e.StoredPath) != WallpaperKind.AnimatedImage,
         MediaTypeFilter.Videos => e.IsVideo,
+        MediaTypeFilter.Animated => !e.IsVideo && (e.Kind == WallpaperKind.AnimatedImage || WallpaperValidator.DetectWallpaperKind(e.StoredPath) == WallpaperKind.AnimatedImage),
+        MediaTypeFilter.Interactive => false,
+        MediaTypeFilter.Dynamic => e.Kind == WallpaperKind.DynamicScene,
         _ => true
     };
 
@@ -686,7 +937,8 @@ public partial class MainWindow : Window
     {
         var sizeBytes = ResolveSizeBytes(e);
         var sizeText = FormatBytes(sizeBytes);
-        var kind = e.IsVideo ? "Video" : "Image";
+        var isAnimated = !e.IsVideo && (e.Kind == WallpaperKind.AnimatedImage || WallpaperValidator.DetectWallpaperKind(e.StoredPath) == WallpaperKind.AnimatedImage);
+        var kind = e.IsVideo ? "Video" : (isAnimated ? "Animated" : "Image");
         var resText = e.Width > 0 && e.Height > 0
             ? $"{e.Width} × {e.Height}"
             : (File.Exists(e.StoredPath) ? FormatLazyDimensions(e.StoredPath, e.IsVideo) : "Local");
@@ -715,6 +967,8 @@ public partial class MainWindow : Window
 
         return new LibraryCardView(
             IsFolder: false,
+            IsInteractive: false,
+            IsDynamic: false,
             Id: e.Id,
             DisplayName: e.DisplayName,
             StoredPath: e.StoredPath,
@@ -728,7 +982,11 @@ public partial class MainWindow : Window
             ScanTooltip: scanTip,
             PrimaryActionText: "Set as Wallpaper",
             PlaceholderLabel: thumb is null && e.IsVideo ? "Video" : string.Empty,
+            FolderHeroVisibility: Visibility.Collapsed,
+            FolderCountText: string.Empty,
             PreviewMenuVisibility: Visibility.Visible,
+            MakeDynamicVisibility: !e.IsVideo && !isAnimated ? Visibility.Visible : Visibility.Collapsed,
+            DynamicBadgeVisibility: Visibility.Collapsed,
             ScanDotBrush: scanBrush,
             CardBorderBrush: isSelected ? accentBrush : borderBrush,
             CardBackground: isSelected ? selectedBrush : cardBrush,
@@ -949,6 +1207,9 @@ public partial class MainWindow : Window
         {
             1 => MediaTypeFilter.Images,
             2 => MediaTypeFilter.Videos,
+            3 => MediaTypeFilter.Animated,
+            4 => MediaTypeFilter.Interactive,
+            5 => MediaTypeFilter.Dynamic,
             _ => MediaTypeFilter.All
         };
         if (IsLoaded)
@@ -1103,7 +1364,7 @@ public partial class MainWindow : Window
         {
             Title = "Add Local Media",
             Multiselect = true,
-            Filter = "Supported Media|*.mp4;*.m4v;*.mov;*.wmv;*.png;*.jpg;*.jpeg;*.bmp;*.webp"
+            Filter = "Supported Media|*.mp4;*.m4v;*.mov;*.wmv;*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.gif"
         };
 
         if (dialog.ShowDialog() == true)
@@ -1266,10 +1527,65 @@ public partial class MainWindow : Window
         }
 
         var targetMonitor = DisplayTargetCombo.SelectedIndex > 0 ? DisplayTargetCombo.SelectedIndex - 1 : -1;
-        var payload = $"{targetMonitor}|{card.StoredPath}";
-        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyWallpaper, payload));
+        IpcResponse resp;
+        if (card.IsDynamic)
+        {
+            var sceneId = card.Id["dyn:".Length..];
+            var dynPayload = $"{targetMonitor}|{sceneId}";
+            resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyDynamicScene, dynPayload));
+        }
+        else if (card.IsInteractive)
+        {
+            var presetPayload = $"{targetMonitor}|{card.Id}";
+            resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyInteractivePreset, presetPayload));
+        }
+        else
+        {
+            var payload = $"{targetMonitor}|{card.StoredPath}";
+            resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyWallpaper, payload));
+        }
         FooterMessageText.Text = resp.Ok ? $"Applied: {card.DisplayName}" : resp.Message;
         await RefreshStatusOnlyAsync();
+    }
+
+    private async void OnMakeDynamicCardClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is LibraryCardView card)
+            await OpenDynamicStudioAsync(card);
+    }
+
+    private async void OnContextMakeDynamicClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.Tag is LibraryCardView card)
+            await OpenDynamicStudioAsync(card);
+    }
+
+    private async void OnDetailMakeDynamicClick(object sender, RoutedEventArgs e)
+    {
+        if (DetailsPanel.Tag is LibraryCardView card)
+            await OpenDynamicStudioAsync(card);
+    }
+
+    private async Task OpenDynamicStudioAsync(LibraryCardView card)
+    {
+        if (card.IsFolder || card.IsInteractive || card.IsVideo || string.IsNullOrWhiteSpace(card.StoredPath))
+            return;
+
+        var existingRecipe = card.IsDynamic ? _dynamicSceneStore.FindById(card.Id["dyn:".Length..]) : null;
+        var entryId = card.IsDynamic ? existingRecipe?.SourceEntryId : card.Id;
+        var studio = new DynamicStudioWindow(card.DisplayName, card.StoredPath, entryId, existingRecipe) { Owner = this };
+
+        if (studio.ShowDialog() == true && studio.SavedRecipe is { } saved)
+        {
+            _dynamicSceneStore.AddOrUpdate(saved);
+            var targetMonitor = DisplayTargetCombo.SelectedIndex > 0 ? DisplayTargetCombo.SelectedIndex - 1 : -1;
+            var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyDynamicScene, $"{targetMonitor}|{saved.Id}"));
+            _selectedIds.Clear();
+            _selectedIds.Add($"dyn:{saved.Id}");
+            RefreshLibraryList();
+            FooterMessageText.Text = resp.Ok ? $"Saved and applied dynamic scene: {saved.Name}" : $"Saved dynamic scene ({resp.Message})";
+            await RefreshStatusOnlyAsync();
+        }
     }
 
     private void OnRemoveCardClick(object sender, RoutedEventArgs e)
@@ -1280,6 +1596,26 @@ public partial class MainWindow : Window
 
     private void ConfirmAndRemoveCard(LibraryCardView card)
     {
+        if (card.IsInteractive)
+            return;
+        if (card.IsDynamic)
+        {
+            var confirmDyn = MessageBox.Show(
+                this,
+                $"Remove dynamic scene \"{card.DisplayName}\"?\n\nThe original static image will be preserved.",
+                "Confirm Removal",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirmDyn != MessageBoxResult.Yes)
+                return;
+
+            _dynamicSceneStore.Remove(card.Id["dyn:".Length..]);
+            _selectedIds.Remove(card.Id);
+            RefreshLibraryList();
+            FooterMessageText.Text = $"Removed dynamic scene \"{card.DisplayName}\".";
+            return;
+        }
+
         var targetDesc = card.IsFolder
             ? $"Remove collection \"{card.DisplayName}\" from your library?\n\nYour original files on disk will be preserved."
             : $"Remove \"{card.DisplayName}\" from your library?\n\nYour original file on disk will be preserved.";
@@ -1315,7 +1651,9 @@ public partial class MainWindow : Window
 
         foreach (var id in _selectedIds.ToList())
         {
-            if (id.StartsWith("folder:", StringComparison.Ordinal))
+            if (id.StartsWith("dyn:", StringComparison.Ordinal))
+                _dynamicSceneStore.Remove(id["dyn:".Length..]);
+            else if (id.StartsWith("folder:", StringComparison.Ordinal))
                 _libraryStore.RemoveFolder(id["folder:".Length..]);
             else
                 _libraryStore.Remove(id);
@@ -1450,8 +1788,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnMinimizeWindowClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeRestoreWindowClick(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void OnCloseWindowClick(object sender, RoutedEventArgs e) => Close();
+
+    private void OnWindowStateChanged(object? sender, EventArgs e) =>
+        RootShellGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+
     private sealed record LibraryCardView(
         bool IsFolder,
+        bool IsInteractive,
+        bool IsDynamic,
         string Id,
         string DisplayName,
         string StoredPath,
@@ -1465,7 +1815,11 @@ public partial class MainWindow : Window
         string ScanTooltip,
         string PrimaryActionText,
         string PlaceholderLabel,
+        Visibility FolderHeroVisibility,
+        string FolderCountText,
         Visibility PreviewMenuVisibility,
+        Visibility MakeDynamicVisibility,
+        Visibility DynamicBadgeVisibility,
         Brush ScanDotBrush,
         Brush CardBorderBrush,
         Brush CardBackground,
