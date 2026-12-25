@@ -10,6 +10,13 @@ public enum WallpaperKind
     Web
 }
 
+public enum GameDifficulty
+{
+    Easy = 0,
+    Normal = 1,
+    Hard = 2
+}
+
 public sealed record InteractivePreset(
     string Id,
     string Name,
@@ -23,7 +30,8 @@ public sealed record EffectParamsUpdate(
     double? Speed = null,
     double? Intensity = null,
     string? AccentHex = null,
-    bool? CursorReactive = null);
+    bool? CursorReactive = null,
+    GameDifficulty? Difficulty = null);
 
 public static class InteractivePresets
 {
@@ -84,15 +92,7 @@ public static class InteractivePresets
             ShaderKey: "white_dragon",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,
-            DefaultAccentHex: "#E2E8F0"),
-        new InteractivePreset(
-            Id: "quantum_vortex",
-            Name: "Quantum Vortex",
-            Description: "Swirling logarithmic plasma vortex attracted to your cursor with click shockwaves.",
-            ShaderKey: "quantum_vortex",
-            DefaultSpeed: 1.0f,
-            DefaultIntensity: 1.0f,
-            DefaultAccentHex: "#38BDF8")
+            DefaultAccentHex: "#E2E8F0")
     ];
 
     public static InteractivePreset? FindById(string? id)

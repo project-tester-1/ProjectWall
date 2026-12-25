@@ -177,6 +177,12 @@ public static class IpcProtocol
                     error = "Accent color must be a #RRGGBB hex value.";
                     return false;
                 }
+
+                if (effectUpdate.Difficulty.HasValue && !Enum.IsDefined(effectUpdate.Difficulty.Value))
+                {
+                    error = "Interactive difficulty is invalid.";
+                    return false;
+                }
                 break;
 
             case IpcCommandType.ApplyDynamicScene:

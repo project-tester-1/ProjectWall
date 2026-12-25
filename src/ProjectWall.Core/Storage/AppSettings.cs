@@ -42,6 +42,7 @@ public sealed class AppSettings
     public double InteractiveIntensity { get; set; } = 1.0;
     public string InteractiveAccentHex { get; set; } = "#2563EB";
     public bool InteractiveCursorReactive { get; set; } = true;
+    public GameDifficulty InteractiveDifficulty { get; set; } = GameDifficulty.Normal;
     public int ActiveMonitorIndex { get; set; } = -1;
     public DateTimeOffset? LastModifiedUtc { get; set; }
     public Dictionary<int, string> PerMonitorStaticWallpapers { get; set; } = [];

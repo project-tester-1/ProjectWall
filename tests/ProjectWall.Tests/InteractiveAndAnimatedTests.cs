@@ -84,8 +84,13 @@ public class InteractiveAndAnimatedTests : IDisposable
         Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "-1|unknown_preset"), out _));
         Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "99|liquid_aurora"), out _));
 
-        var validUpdate = JsonSerializer.Serialize(new EffectParamsUpdate(Speed: 1.5, Intensity: 1.2, AccentHex: "#38BDF8", CursorReactive: true));
+        var validUpdate = JsonSerializer.Serialize(new EffectParamsUpdate(Speed: 1.5, Intensity: 1.2, AccentHex: "#38BDF8", CursorReactive: true, Difficulty: GameDifficulty.Hard));
         Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.UpdateEffectParams, validUpdate), out _));
+
+        var badDifficulty = JsonSerializer.Serialize(new EffectParamsUpdate(Difficulty: (GameDifficulty)99));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.UpdateEffectParams, badDifficulty), out _));
+
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyInteractivePreset, "-1|quantum_vortex"), out _));
 
         var badSpeed = JsonSerializer.Serialize(new EffectParamsUpdate(Speed: 5.0));
         Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.UpdateEffectParams, badSpeed), out _));
@@ -105,7 +110,8 @@ public class InteractiveAndAnimatedTests : IDisposable
             InteractiveSpeed = 1.75,
             InteractiveIntensity = 1.35,
             InteractiveAccentHex = "#FACC15",
-            InteractiveCursorReactive = false
+            InteractiveCursorReactive = false,
+            InteractiveDifficulty = GameDifficulty.Hard
         };
 
         settings.Save(paths);
@@ -117,6 +123,28 @@ public class InteractiveAndAnimatedTests : IDisposable
         Assert.Equal(1.35, loaded.InteractiveIntensity);
         Assert.Equal("#FACC15", loaded.InteractiveAccentHex);
         Assert.False(loaded.InteractiveCursorReactive);
+        Assert.Equal(GameDifficulty.Hard, loaded.InteractiveDifficulty);
+
+        // Legacy settings.json without InteractiveDifficulty defaults to Normal.
+        var legacyFile = Path.Combine(paths.ConfigDir, "settings.json");
+        File.WriteAllText(legacyFile, """{"ActiveInteractivePresetId":"retro_arcade"}""");
+        var legacyLoaded = AppSettings.Load(paths);
+        Assert.Equal(GameDifficulty.Normal, legacyLoaded.InteractiveDifficulty);
+    }
+
+    [Fact]
+    public void PresetCatalogReflectsRemovalsAndFourteenBuiltInWebPresets()
+    {
+        Assert.Equal(7, InteractivePresets.All.Count);
+        Assert.Null(InteractivePresets.FindById("quantum_vortex"));
+        Assert.NotNull(InteractivePresets.FindById("liquid_aurora"));
+        Assert.NotNull(InteractivePresets.FindById("constellation_pulse"));
+
+        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_orbital_garden");
+        Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_synth_pad");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_grand_piano");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_void_invaders");
     }
 
     public void Dispose()

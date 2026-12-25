@@ -12,14 +12,20 @@ public static class BuiltInWebPresets
 {
     public static IReadOnlyList<BuiltInWebPreset> All { get; } =
     [
-        new("preset_cyber_deck", "CyberDeck Tactical Case", "RE4-style interactive inventory grid: drag, drop, and rotate sci-fi modules with tactile audio.", "cyber_deck"),
-        new("preset_fluid_ink", "Fluid Ink Studio", "Interactive swirling neon ink and particle currents driven by cursor velocity and click bursts.", "fluid_ink"),
-        new("preset_zen_pond", "Zen Koi Pond", "Swimming koi fish that chase or scatter from cursor water ripples with gentle chime audio.", "zen_pond"),
-        new("preset_synth_pad", "Neon Synth Matrix", "Interactive 8x4 musical pad grid on your desktop with real-time WebAudio synth tones.", "synth_pad"),
-        new("preset_gravity_sand", "Gravity Sand Sandbox", "Draw falling sand, water, fire, and stone directly on your desktop with live cellular physics.", "gravity_sand"),
-        new("preset_orbital_garden", "Orbital Gravity Garden", "Click anywhere to launch orbiting planets and glowing comet trails around a central star.", "orbital_garden"),
-        new("preset_origami_mesh", "Origami Crystal Mesh", "Interactive low-poly crystal tessellation that ripples and catches light from your cursor.", "origami_mesh"),
-        new("preset_arcade_pinball", "Neon Brick Breaker", "Interactive cursor-controlled paddle bouncing neon energy balls through glowing bricks.", "arcade_pinball")
+        new("preset_cyber_deck", "CyberDeck Tactical Case", "3D tilted tactical attaché case: drag, rotate, swap, and combine gear with difficulty modes and ambient synth.", "cyber_deck"),
+        new("preset_fluid_ink", "Fluid Ink Studio", "Interactive swirling neon ink ribbons and particle currents driven by cursor velocity and click bursts.", "fluid_ink"),
+        new("preset_zen_pond", "Zen Koi Pond", "Articulated koi swimming beneath veined lily pads, lotus blooms, caustics, water ripples, and pentatonic chimes.", "zen_pond"),
+        new("preset_grand_piano", "Acoustic Grand Piano", "Interactive multi-octave studio grand piano with polyphonic synthesis, sustain pedal, glissando, and demo pieces.", "grand_piano"),
+        new("preset_gravity_sand", "Gravity Sand Sandbox", "12-element cellular physics sandbox with sand, water, fire, lava, acid, plants, gunpowder, and thermal reactions.", "gravity_sand"),
+        new("preset_origami_mesh", "Crystal Facet Mesh", "High-DPI 3D-lit faceted crystal tessellation with spring-damper ripples, specular cursor gleam, and themes.", "origami_mesh"),
+        new("preset_arcade_pinball", "Neon Brick Breaker", "Multi-tier brick breaker with power-ups, bombs, AI auto-pilot or mouse play, and Easy/Normal/Hard modes.", "arcade_pinball"),
+        new("preset_reactor_core", "Reactor Core HUD", "3D-projected holographic fusion core with counter-rotating telemetry rings, radiation meters, and cursor tilt.", "reactor_core"),
+        new("preset_holi_burst", "Holi Color Burst", "Vibrant billowing powder plumes on pure black with cursor follow, idle bursts, and color/size controls.", "holi_burst"),
+        new("preset_winged_dragon", "Winged Serpentine Dragon", "40-segment articulated silver-gray finned dragon gliding smoothly after your cursor on pure black.", "winged_dragon"),
+        new("preset_reptile_cursor", "Wireframe Reptile Cursor", "10-legged procedural IK skeletal reptile crawling toward your cursor and patrolling when idle.", "reptile_cursor"),
+        new("preset_silk_studio", "Silk Ribbon Studio", "Offline additive generative silk ribbons with 1-6x rotational symmetry, mirror, spiral, and color blending.", "silk_studio"),
+        new("preset_swarm_bugs", "Autonomous Swarm Bugs", "10-segment neon trail bugs that wander in cyan, repel in red, and swarm in green toward a held cursor.", "swarm_bugs"),
+        new("preset_void_invaders", "Void Squadron Invaders", "Autonomous AI & playable retro arcade shooter with mothership disintegration beam, chiptune, CRT, and difficulty modes.", "void_invaders")
     ];
 
     public static WebWallpaperEntry? ResolveEntry(string? id)
