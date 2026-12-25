@@ -1,0 +1,8 @@
+{
+  "title": "Fluid Ink Studio",
+  "description": "Interactive swirling neon ink ribbons and curl turbulence currents driven by cursor velocity and click bursts.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Abstract", "Interactive"]
+}

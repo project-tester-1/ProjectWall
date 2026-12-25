@@ -1,0 +1,8 @@
+{
+  "title": "Acoustic Grand Piano",
+  "description": "Interactive multi-octave studio grand piano with polyphonic acoustic synthesis, sustain pedal, drag-glissando, and demo melodies.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Music", "Interactive"]
+}
