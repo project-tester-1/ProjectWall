@@ -6,7 +6,8 @@ public enum WallpaperKind
     Video,
     AnimatedImage,
     Interactive,
-    DynamicScene
+    DynamicScene,
+    Web
 }
 
 public sealed record InteractivePreset(

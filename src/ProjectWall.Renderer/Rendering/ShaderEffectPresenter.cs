@@ -252,48 +252,101 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
+            float fbmFluid(float2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+                [unroll]
+                for (int i = 0; i < 4; i++) {
+                    v += a * noise2d(p);
+                    p = mul(rot, p) * 2.02 + float2(1.7, 9.2);
+                    a *= 0.5;
+                }
+                return v;
+            }
+
+            float liquidField(float2 p, float t, float2 cursor, float cursorReactive, float2 clickPt, float clickAge) {
+                float2 dCursor = p - cursor;
+                float cursorDist = length(dCursor);
+                float2 q = p;
+
+                if (cursorReactive > 0.5) {
+                    // Tight, localized fluid vortex + micro-ripple around cursor
+                    float influence = exp(-cursorDist * cursorDist * 65.0);
+                    float angle = influence * 2.1;
+                    float s = sin(angle);
+                    float c = cos(angle);
+                    float2 spun = float2(dCursor.x * c - dCursor.y * s, dCursor.x * s + dCursor.y * c);
+                    q = lerp(q, cursor + spun * (1.0 + influence * 0.35), influence);
+                }
+
+                float2 warp1 = float2(
+                    fbmFluid(q * 1.45 + float2(t * 0.28, -t * 0.21)),
+                    fbmFluid(q * 1.45 + float2(-t * 0.24, t * 0.31) + float2(5.2, 1.3)));
+                float2 warp2 = float2(
+                    fbmFluid(q * 1.9 + warp1 * 2.3 + float2(t * 0.35, 1.7)),
+                    fbmFluid(q * 1.9 + warp1 * 2.3 + float2(-t * 0.29, 8.4)));
+
+                float h = fbmFluid(q * 1.7 + warp2 * 2.1 - float2(0.0, t * 0.18));
+
+                if (cursorReactive > 0.5) {
+                    float microRipple = sin(cursorDist * 48.0 - t * 7.5) * exp(-cursorDist * 18.0) * 0.085;
+                    h += microRipple;
+                }
+
+                float clickDist = length(p - clickPt);
+                float clickWave = sin((clickDist - clickAge * 0.55) * 34.0)
+                                * exp(-abs(clickDist - clickAge * 0.55) * 16.0)
+                                * exp(-clickAge * 2.2) * 0.14;
+                return h + clickWave;
+            }
+
             float4 main(PSIn input) : SV_TARGET {
                 float aspect = Resolution.x / max(Resolution.y, 1.0);
                 float2 p = (input.uv - 0.5) * float2(aspect, 1.0);
                 float2 cursor = (Mouse.xy - 0.5) * float2(aspect, 1.0);
-                float t = Time * Speed * 0.55;
+                float2 clickPt = (Mouse.zw - 0.5) * float2(aspect, 1.0);
+                float t = Time * Speed * 0.65;
 
-                float2 dCursor = p - cursor;
-                float cursorDist = length(dCursor);
+                float eps = 0.004;
+                float h0 = liquidField(p, t, cursor, CursorReactive, clickPt, ClickAge);
+                float hx = liquidField(p + float2(eps, 0.0), t, cursor, CursorReactive, clickPt, ClickAge);
+                float hy = liquidField(p + float2(0.0, eps), t, cursor, CursorReactive, clickPt, ClickAge);
+
+                float3 normal = normalize(float3((h0 - hx) * 14.0, (h0 - hy) * 14.0, 1.0));
+                float3 viewDir = float3(0.0, 0.0, 1.0);
+                float fresnel = pow(1.0 - saturate(dot(normal, viewDir)), 2.2);
+
+                // Iridescent fluid palette driven by AccentColor + deep ocean + aurora mint
+                float3 deepBase = float3(0.02, 0.04, 0.11);
+                float3 midFluid = lerp(AccentColor.rgb * 0.85, float3(0.08, 0.72, 0.64), smoothstep(0.25, 0.78, h0));
+                float3 crestCol = lerp(midFluid, float3(0.75, 0.92, 1.0), smoothstep(0.58, 0.92, h0));
+
+                float3 lightDir = normalize(float3(0.35, -0.45, 0.82));
                 if (CursorReactive > 0.5) {
-                    float push = exp(-cursorDist * cursorDist * 7.0);
-                    p += normalize(dCursor + 1e-4) * push * 0.09;
+                    float2 toCur = cursor - p;
+                    float curPull = exp(-dot(toCur, toCur) * 28.0);
+                    lightDir = normalize(lerp(lightDir, normalize(float3(toCur, 0.35)), curPull * 0.75));
                 }
 
-                // Layer 1: Water-like undulating caustic ripples
-                float w1 = sin(p.x * 9.0 + p.y * 6.0 - t * 2.1 + noise2d(p * 3.5 + t * 0.3) * 2.5);
-                float w2 = sin(p.x * 13.0 - p.y * 8.0 + t * 1.7);
-                float waterCaustic = pow(saturate(0.5 + 0.25 * (w1 + w2)), 3.0);
-                float3 waterCol = float3(0.03, 0.07, 0.16) + float3(0.08, 0.28, 0.48) * waterCaustic * 0.85 * Intensity;
+                float3 halfVec = normalize(lightDir + viewDir);
+                float spec = pow(saturate(dot(normal, halfVec)), 36.0) * 0.85;
+                float diff = saturate(dot(normal, lightDir)) * 0.65 + 0.35;
 
-                // Layer 2: Opaque flowing aurora silk ribbon
-                float wave = 0.0;
-                float amp = 0.45;
-                float2 q = p * 2.0;
-                [unroll]
-                for (int i = 0; i < 3; i++) {
-                    wave += amp * sin(q.x * 1.8 + t * (1.1 + i * 0.25) + noise2d(q + t * 0.35) * 2.8);
-                    q = q * 1.6 + float2(1.1, -0.7);
-                    amp *= 0.52;
-                }
-                float ribbonDist = abs(p.y * 1.35 - wave * 0.32);
-                float opaqueRibbon = smoothstep(0.24, 0.05, ribbonDist);
-                float3 auroraColor = lerp(AccentColor.rgb, float3(0.14, 0.82, 0.58), 0.5 + 0.5 * sin(p.x * 2.2 + t));
-                float3 col = lerp(waterCol, auroraColor * (0.85 + 0.25 * Intensity), opaqueRibbon);
+                float3 col = lerp(deepBase, crestCol * diff, smoothstep(0.18, 0.82, h0));
+                col += midFluid * fresnel * 0.55 * Intensity;
+                col += float3(0.88, 0.96, 1.0) * spec * Intensity;
 
-                // Layer 3: Neon star glow at cursor interaction
+                // Tight, qualitative cursor glint & micro-meniscus
                 if (CursorReactive > 0.5) {
-                    float starCore = exp(-cursorDist * 14.0);
-                    float starCross = exp(-abs(dCursor.x) * 32.0) * exp(-abs(dCursor.y) * 5.0)
-                                    + exp(-abs(dCursor.y) * 32.0) * exp(-abs(dCursor.x) * 5.0);
-                    float3 neonStar = lerp(AccentColor.rgb, float3(0.98, 0.88, 0.35), 0.55) * (starCore * 1.1 + starCross * 0.65)
-                                    + float3(1.0, 1.0, 1.0) * exp(-cursorDist * 28.0) * 0.9;
-                    col += neonStar * Intensity;
+                    float2 dCursor = p - cursor;
+                    float cursorDist = length(dCursor);
+                    float core = exp(-cursorDist * 42.0);
+                    float ring = exp(-pow((cursorDist - 0.045) * 52.0, 2.0));
+                    float crossSpark = exp(-abs(dCursor.x) * 95.0) * exp(-abs(dCursor.y) * 24.0)
+                                     + exp(-abs(dCursor.y) * 95.0) * exp(-abs(dCursor.x) * 24.0);
+                    float3 glintCol = lerp(AccentColor.rgb, float3(0.95, 0.98, 1.0), 0.7);
+                    col += glintCol * (core * 0.75 + ring * 0.40 + crossSpark * 0.45) * Intensity;
                 }
 
                 return float4(saturate(col), 1.0);

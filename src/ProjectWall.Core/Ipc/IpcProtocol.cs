@@ -22,7 +22,8 @@ public enum IpcCommandType
     ApplyInteractivePreset,
     UpdateEffectParams,
     ApplyDynamicScene,
-    PreviewDynamicSceneParams
+    PreviewDynamicSceneParams,
+    ApplyWebWallpaper
 }
 
 public sealed record RendererDiagnostics(
@@ -200,6 +201,32 @@ public static class IpcProtocol
                 if (string.IsNullOrWhiteSpace(dynId) || dynId.Length > 64)
                 {
                     error = "Invalid dynamic scene identifier.";
+                    return false;
+                }
+                break;
+
+            case IpcCommandType.ApplyWebWallpaper:
+                if (string.IsNullOrWhiteSpace(request.Payload))
+                {
+                    error = "Web wallpaper payload is required.";
+                    return false;
+                }
+
+                var webSep = request.Payload.IndexOf('|');
+                var webId = request.Payload;
+                if (webSep >= 0)
+                {
+                    if (!int.TryParse(request.Payload[..webSep], out var webMonIdx) || webMonIdx < -1 || webMonIdx > 16)
+                    {
+                        error = "Invalid monitor index.";
+                        return false;
+                    }
+                    webId = request.Payload[(webSep + 1)..];
+                }
+
+                if (string.IsNullOrWhiteSpace(webId) || webId.Length > 64)
+                {
+                    error = "Invalid web wallpaper identifier.";
                     return false;
                 }
                 break;

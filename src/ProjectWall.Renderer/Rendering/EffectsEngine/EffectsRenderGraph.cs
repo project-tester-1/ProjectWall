@@ -94,10 +94,13 @@ internal sealed class EffectsRenderGraph : IDisposable
         _loadedSignature = sig;
     }
 
+    public void TrimRenderTargets() => _rtPool.ReleaseTargets();
+
     public void ReleaseSceneResources()
     {
         _loadedSignature = null;
         _masks.Release();
+        _rtPool.ReleaseTargets();
     }
 
     public void RenderFrame(

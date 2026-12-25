@@ -55,7 +55,7 @@ internal sealed class RenderTargetPool : IDisposable
         return new RenderTarget(tex, rtv, srv, width, height);
     }
 
-    private void ReleaseTargets()
+    public void ReleaseTargets()
     {
         Ping?.Dispose();
         Pong?.Dispose();
@@ -65,6 +65,8 @@ internal sealed class RenderTargetPool : IDisposable
         Pong = null;
         HalfA = null;
         HalfB = null;
+        _width = 0;
+        _height = 0;
     }
 
     public void Dispose() => ReleaseTargets();

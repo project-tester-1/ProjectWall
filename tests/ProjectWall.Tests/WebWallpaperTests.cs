@@ -1,0 +1,73 @@
+using ProjectWall.Core.Ipc;
+using ProjectWall.Core.Security;
+using ProjectWall.Core.Storage;
+using Xunit;
+
+namespace ProjectWall.Tests;
+
+public class WebWallpaperTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"pw_web_{Guid.NewGuid():N}");
+
+    public WebWallpaperTests()
+    {
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [Fact]
+    public void WebWallpaperImporterAcceptsValidBundleAndRejectsExecutables()
+    {
+        var paths = new AppPaths(Path.Combine(_tempDir, "app"), Path.Combine(_tempDir, "local"));
+        using var store = new WebWallpaperStore(paths);
+
+        var bundleDir = Path.Combine(_tempDir, "sample_web");
+        Directory.CreateDirectory(bundleDir);
+        File.WriteAllText(Path.Combine(bundleDir, "index.html"), "<html><body>Hello</body></html>");
+        File.WriteAllText(Path.Combine(bundleDir, "project.json"), "{\"title\":\"Sample Web\",\"file\":\"index.html\",\"type\":\"web\",\"preview\":\"preview.png\"}");
+        File.WriteAllBytes(Path.Combine(bundleDir, "preview.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+
+        Assert.True(WebWallpaperImporter.IsWebWallpaperFolder(bundleDir));
+
+        var okResult = WebWallpaperImporter.ImportFolder(paths, store, bundleDir, allowUnscanned: true);
+        Assert.True(okResult.Success);
+        Assert.NotNull(okResult.Entry);
+        Assert.Equal("Sample Web", okResult.Entry!.Name);
+        Assert.True(File.Exists(Path.Combine(okResult.Entry.RootDir, "index.html")));
+        Assert.NotNull(okResult.Entry.PreviewImagePath);
+        Assert.True(File.Exists(okResult.Entry.PreviewImagePath));
+
+        var badDir = Path.Combine(_tempDir, "bad_web");
+        Directory.CreateDirectory(badDir);
+        File.WriteAllText(Path.Combine(badDir, "index.html"), "<html></html>");
+        File.WriteAllBytes(Path.Combine(badDir, "payload.exe"), [0x4D, 0x5A]);
+
+        var badResult = WebWallpaperImporter.ImportFolder(paths, store, badDir, allowUnscanned: true);
+        Assert.False(badResult.Success);
+        Assert.Contains(".exe", badResult.Message, StringComparison.OrdinalIgnoreCase);
+
+        store.Remove(okResult.Entry.Id);
+        Assert.Empty(store.Entries);
+        Assert.False(Directory.Exists(okResult.Entry.RootDir));
+    }
+
+    [Fact]
+    public void ValidatesApplyWebWallpaperIpcCommand()
+    {
+        Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "-1|abc123"), out _));
+        Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "0|abc123"), out _));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "99|abc123"), out _));
+        Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "0|"), out _));
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+                Directory.Delete(_tempDir, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+}

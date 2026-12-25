@@ -15,7 +15,7 @@ $patterns = @(
 
 $includeExt = @('.cs', '.csproj', '.props', '.sln', '.slnx', '.md', '.ps1', '.json', '.xaml', '.txt')
 $files = Get-ChildItem -Path $Root -Recurse -File | Where-Object {
-    $_.FullName -notmatch '\\(bin|obj|\.git|\.vs|data|logs)\\' -and
+    $_.FullName -notmatch '\\(bin|obj|dist|\.git|\.vs|data|logs)\\' -and
     ($includeExt -contains $_.Extension.ToLowerInvariant() -or $_.Name -in @('.gitignore', 'LICENSE'))
 }
 
@@ -28,6 +28,8 @@ foreach ($file in $files) {
             if ($lines[$i] -match $p.Regex) {
                 # Allow documented policy mentions in docs/ and security-audit.ps1 for Network APIs
                 if ($p.Name -eq "Network API (C#)" -and ($file.Extension -eq ".md" -or $file.Name -eq "security-audit.ps1")) { continue }
+                # Allow offline-sandboxed WebView2 solely in WebWallpaperHost.cs and ProjectWall.Renderer.csproj
+                if ($p.Name -eq "Network API (C#)" -and $lines[$i] -match '\bWebView2\b' -and $lines[$i] -notmatch '\b(HttpClient|WebClient|HttpWebRequest|Socket|TcpClient|UdpClient)\b' -and $file.Name -in @("WebWallpaperHost.cs", "ProjectWall.Renderer.csproj")) { continue }
                 Write-Warning "$($p.Name) in $($file.FullName):$($i + 1) -> $($lines[$i].Trim())"
                 $findings++
             }

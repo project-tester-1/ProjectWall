@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Principal;
 using ProjectWall.Core;
+using ProjectWall.Core.Security;
 using ProjectWall.Core.Storage;
 using ProjectWall.Renderer.Tray;
 
@@ -11,6 +12,17 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length >= 2 && string.Equals(args[0], "--import-web", StringComparison.OrdinalIgnoreCase))
+        {
+            var cliPaths = new AppPaths();
+            var settings = AppSettings.Load(cliPaths);
+            using var store = new WebWallpaperStore(cliPaths);
+            var res = WebWallpaperImporter.ImportFolder(cliPaths, store, args[1], settings.AllowUnscannedImports);
+            Console.WriteLine(res.Success ? $"OK:{res.Entry?.Id}:{res.Message}" : $"ERR:{res.Message}");
+            Environment.ExitCode = res.Success ? 0 : 1;
+            return;
+        }
+
         var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
         using var instanceMutex = new Mutex(true, $@"Local\{AppDefaults.TemporaryName}.Renderer.{sid}", out var createdNew);
         if (!createdNew)

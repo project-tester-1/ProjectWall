@@ -111,12 +111,15 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
             if (winRect.Width <= 0 || winRect.Height <= 0)
                 return true;
 
-            // Consider the monitor occluded when a visible non-shell window covers at least 95% of its area.
             var intersection = Rectangle.Intersect(winRect, _monitorBounds);
             var monitorArea = (long)_monitorBounds.Width * _monitorBounds.Height;
             var coveredArea = (long)intersection.Width * intersection.Height;
 
-            if (monitorArea > 0 && coveredArea * 100 >= monitorArea * 95 && (IsZoomed(hwnd) || coveredArea >= monitorArea))
+            // Consider the monitor occluded when a maximized window covers the work area (>=85% of monitor)
+            // or a non-maximized/fullscreen window covers at least 95% of the monitor.
+            var isMaximizedOnMonitor = IsZoomed(hwnd) && coveredArea * 100 >= monitorArea * 85;
+            var isFullscreenCover = coveredArea * 100 >= monitorArea * 95;
+            if (monitorArea > 0 && (isMaximizedOnMonitor || isFullscreenCover))
             {
                 covered = true;
                 return false;

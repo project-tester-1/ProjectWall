@@ -53,6 +53,39 @@ public class DynamicSceneTests : IDisposable
     }
 
     [Fact]
+    public void DynamicSceneStoreMigratesLegacyFlatJsonWithoutNullSubConfigs()
+    {
+        var paths = new AppPaths(Path.Combine(_tempDir, "app_leg"), Path.Combine(_tempDir, "local_leg"));
+        paths.EnsureDirectoriesExist();
+        var cfgPath = Path.Combine(paths.ConfigDir, "dynamic_scenes.json");
+        File.WriteAllText(cfgPath, """
+            [
+              {
+                "Id": "legacy01",
+                "Name": "1 (Dynamic)",
+                "SourceImagePath": "sample.jpg",
+                "PresetStyle": "Still Depth",
+                "ParallaxStrength": 0.65,
+                "CreatedAtUtc": "2026-12-10T00:00:00Z"
+              }
+            ]
+            """);
+
+        using var store = new DynamicSceneStore(paths);
+        var fetched = store.FindById("legacy01");
+        Assert.NotNull(fetched);
+        Assert.Equal("Minimal Depth", fetched!.PresetStyle);
+        Assert.NotNull(fetched.Camera);
+        Assert.NotNull(fetched.Motion);
+        Assert.NotNull(fetched.Atmosphere);
+        Assert.NotNull(fetched.Lighting);
+        Assert.NotNull(fetched.Surface);
+        Assert.NotNull(fetched.Nature);
+        Assert.NotNull(fetched.Finishing);
+        Assert.NotNull(fetched.Masks);
+    }
+
+    [Fact]
     public void DynamicScenePresetsHaveUniqueNamesAndExpectedSet()
     {
         var expected = new[]

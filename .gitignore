@@ -4,6 +4,8 @@ obj/
 out/
 publish/
 artifacts/
+dist/
+*.zip
 
 # IDE & Editor
 .vs/

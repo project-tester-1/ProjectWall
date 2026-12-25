@@ -11,6 +11,8 @@ public sealed class AppPaths
     public string FallbackDir => Path.Combine(DataRoot, "fallback");
     public string QuarantineDir => Path.Combine(DataRoot, "quarantine");
     public string StagingDir => Path.Combine(DataRoot, "staging");
+    public string WebWallpapersDir => Path.Combine(DataRoot, "web_wallpapers");
+    public string WebView2ProfileDir => Path.Combine(DataRoot, "webview2_profile");
     public string LogsDir => Path.Combine(DataRoot, "logs");
 
     public AppPaths(string? baseDirOverride = null, string? localAppDataOverride = null)
@@ -42,6 +44,7 @@ public sealed class AppPaths
         Directory.CreateDirectory(FallbackDir);
         Directory.CreateDirectory(QuarantineDir);
         Directory.CreateDirectory(StagingDir);
+        Directory.CreateDirectory(WebWallpapersDir);
         Directory.CreateDirectory(LogsDir);
     }
 }

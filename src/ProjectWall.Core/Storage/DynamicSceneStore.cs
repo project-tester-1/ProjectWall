@@ -116,12 +116,46 @@ public sealed class DynamicSceneStore : IDisposable
             using var fs = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var sr = new StreamReader(fs);
             var json = sr.ReadToEnd();
-            return JsonSerializer.Deserialize<List<DynamicSceneRecipe>>(json) ?? [];
+            var list = JsonSerializer.Deserialize<List<DynamicSceneRecipe>>(json) ?? [];
+            return list.Select(Normalize).ToList();
         }
         catch
         {
             return [];
         }
+    }
+
+    public static DynamicSceneRecipe Normalize(DynamicSceneRecipe r)
+    {
+        if (r.Camera is not null && r.Motion is not null && r.Atmosphere is not null &&
+            r.Lighting is not null && r.Surface is not null && r.Nature is not null &&
+            r.Finishing is not null && r.Masks is not null)
+        {
+            return r;
+        }
+
+        var mappedStyle = r.PresetStyle switch
+        {
+            "Still Depth" => "Minimal Depth",
+            "Dark Atmosphere" or "Sunlit Rays" => "Cinematic Landscape",
+            "Cyber Pulse" => "Cyberpunk",
+            "Rain & Mist" => "Rainy Window",
+            _ => r.PresetStyle
+        };
+        var preset = DynamicScenePresets.FindByName(mappedStyle) ?? DynamicScenePresets.All[0];
+
+        return r with
+        {
+            PresetStyle = string.IsNullOrWhiteSpace(mappedStyle) ? preset.Name : mappedStyle,
+            Camera = r.Camera ?? preset.Camera,
+            Motion = r.Motion ?? preset.Motion,
+            Atmosphere = r.Atmosphere ?? preset.Atmosphere,
+            Lighting = r.Lighting ?? preset.Lighting,
+            Surface = r.Surface ?? preset.Surface,
+            Nature = r.Nature ?? preset.Nature,
+            Finishing = r.Finishing ?? preset.Finishing,
+            Masks = r.Masks ?? new SceneMaskPaths()
+        };
     }
 
     private void WriteToDisk(List<DynamicSceneRecipe> recipes)

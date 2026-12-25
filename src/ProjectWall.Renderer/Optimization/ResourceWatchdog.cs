@@ -20,6 +20,7 @@ internal sealed partial class ResourceWatchdog : IDisposable
     private bool _disposed;
 
     public event Action<WatchdogAction, double, double, double>? ActionTriggered;
+    public event Action? Heartbeat;
 
     public ResourceWatchdog(WatchdogPolicy? policy = null)
     {
@@ -58,6 +59,7 @@ internal sealed partial class ResourceWatchdog : IDisposable
         }
 
         var action = _evaluator.Evaluate(cpuPercent, gpuPercent, ramMb, now);
+        Heartbeat?.Invoke();
         if (action != WatchdogAction.None)
             ActionTriggered?.Invoke(action, cpuPercent, gpuPercent, ramMb);
     }

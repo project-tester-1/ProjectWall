@@ -27,6 +27,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly CrashLoopGuard _crashGuard;
     private readonly LibraryStore _libraryStore;
     private readonly DynamicSceneStore _dynamicSceneStore;
+    private readonly WebWallpaperStore _webWallpaperStore;
     private readonly FolderWatcherService _folderWatcher;
     private readonly SynchronizationContext _uiSyncContext;
     private readonly NotifyIcon _trayIcon;
@@ -38,6 +39,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly List<(DesktopHostWindow Host, D3D11Presenter Presenter)> _outputs = [];
     private readonly List<ShaderEffectPresenter> _shaderPresenters = [];
     private readonly List<EffectsRenderGraph> _effectGraphs = [];
+    private readonly List<WebWallpaperHost> _webHosts = [];
     private readonly WindowOcclusionMonitor _occlusionMonitor;
     private readonly SystemStateMonitor _systemMonitor;
     private readonly ResourceWatchdog _watchdog;
@@ -45,6 +47,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly RetroArcadeState _retroArcade = new();
     private DesktopColliderTracker? _colliderTracker;
     private DesktopMouseTracker? _mouseTracker;
+    private DesktopWebInputForwarder? _webInputForwarder;
     private readonly PhysicsFrameCompositor _physicsCompositor;
     private readonly IpcServer _ipcServer;
     private readonly Stopwatch _frameClock = Stopwatch.StartNew();
@@ -65,8 +68,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private bool _safeModeStopped;
     private bool _interactiveActive;
     private bool _dynamicSceneActive;
+    private bool _webActive;
+    private bool _gameStaticApplied;
+    private DateTimeOffset _lastTrimUtc = DateTimeOffset.MinValue;
     private string? _activeShaderKey;
     private DynamicSceneRecipe? _activeDynamicRecipe;
+    private WebWallpaperEntry? _activeWebEntry;
     private string? _cachedDynamicSourcePath;
     private bool _disposed;
 
@@ -84,6 +91,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _libraryStore = new LibraryStore(_paths);
         _dynamicSceneStore = new DynamicSceneStore(_paths);
+        _webWallpaperStore = new WebWallpaperStore(_paths);
         _folderWatcher = new FolderWatcherService(_paths, _libraryStore);
         _folderWatcher.UpdateFolders(_settings.WatchedFolders);
 
@@ -161,6 +169,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             GpuResumePercent = _settings.GpuResumePercent
         });
         _watchdog.ActionTriggered += OnWatchdogAction;
+        _watchdog.Heartbeat += () => _occlusionMonitor.EvaluateNow();
 
         _occludedPaused = _occlusionMonitor.IsOccluded;
         _powerOrLockPaused = _systemMonitor.IsSessionLocked || _systemMonitor.IsPowerRestricted;
@@ -180,6 +189,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
                  !string.IsNullOrWhiteSpace(_settings.ActiveDynamicSceneId))
         {
             ApplyDynamicScene(_settings.ActiveDynamicSceneId, _settings.ActiveMonitorIndex);
+        }
+        else if (_settings.ActiveWallpaperKind == WallpaperKind.Web &&
+                 !string.IsNullOrWhiteSpace(_settings.ActiveWebWallpaperId))
+        {
+            ApplyWebWallpaper(_settings.ActiveWebWallpaperId, _settings.ActiveMonitorIndex);
         }
         else if (_settings.ActiveWallpaperKind == WallpaperKind.Interactive &&
                  InteractivePresets.FindById(_settings.ActiveInteractivePresetId) is { } savedPreset)
@@ -211,6 +225,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void RebuildOutputs(MultiMonitorMode mode)
     {
+        ReleaseWebHosts();
+
         foreach (var sp in _shaderPresenters)
             sp.Dispose();
         _shaderPresenters.Clear();
@@ -267,7 +283,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (request.Command == IpcCommandType.GetStatus)
         {
-            var isLive = _interactiveActive || _dynamicSceneActive || _decoder is { IsStatic: false } || _physicsEnabled;
+            var isLive = _interactiveActive || _dynamicSceneActive || _webActive || _decoder is { IsStatic: false } || _physicsEnabled;
             var isPaused = _userPaused || _occludedPaused || _powerOrLockPaused || _loadPaused;
             var status = _safeModeStopped
                 ? "SafeFallback"
@@ -288,7 +304,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             using var proc = Process.GetCurrentProcess();
             proc.Refresh();
-            var isLive = _interactiveActive || _dynamicSceneActive || _decoder is { IsStatic: false } || _physicsEnabled;
+            var isLive = _interactiveActive || _dynamicSceneActive || _webActive || _decoder is { IsStatic: false } || _physicsEnabled;
             var state = _safeModeStopped
                 ? "Error"
                 : !isLive
@@ -296,7 +312,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     : (_userPaused || _occludedPaused || _powerOrLockPaused || _loadPaused)
                         ? "Paused"
                         : "Running";
-            var activeName = _dynamicSceneActive
+            var activeName = _webActive
+                ? $"Web ({_activeWebEntry?.Name ?? "HTML5"})"
+                : _dynamicSceneActive
                 ? $"Dynamic ({_activeDynamicRecipe?.Name ?? "Scene"})"
                 : _interactiveActive
                     ? $"Interactive ({_activeShaderKey})"
@@ -365,6 +383,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
                             ? new IpcResponse(true, "Dynamic scene applied.")
                             : new IpcResponse(false, dynErr));
                         break;
+                    case IpcCommandType.ApplyWebWallpaper when !string.IsNullOrWhiteSpace(request.Payload):
+                        var (webMonitorIdx, webId) = ParseWallpaperPayload(request.Payload);
+                        var webErr = ApplyWebWallpaper(webId, webMonitorIdx);
+                        tcs.SetResult(webErr is null
+                            ? new IpcResponse(true, "Web wallpaper applied.")
+                            : new IpcResponse(false, webErr));
+                        break;
                     case IpcCommandType.PreviewDynamicSceneParams when !string.IsNullOrWhiteSpace(request.Payload):
                         var previewRecipe = JsonSerializer.Deserialize<DynamicSceneRecipe>(request.Payload);
                         if (previewRecipe is null)
@@ -378,7 +403,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                             : new IpcResponse(false, previewErr));
                         break;
                     case IpcCommandType.TogglePause:
-                        if (!_interactiveActive && !_dynamicSceneActive && _decoder is not { IsStatic: false } && !_physicsEnabled)
+                        if (!_interactiveActive && !_dynamicSceneActive && !_webActive && _decoder is not { IsStatic: false } && !_physicsEnabled)
                         {
                             tcs.SetResult(new IpcResponse(true, "Static"));
                             break;
@@ -497,11 +522,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _targetOutputIndex = monitorIndex;
         _safeModeStopped = false;
         _loadPaused = false;
+        _gameStaticApplied = false;
         _interactiveActive = false;
         _dynamicSceneActive = false;
         _activeDynamicRecipe = null;
         _cachedDynamicSourcePath = null;
         _activeShaderKey = null;
+        ReleaseWebHosts();
         foreach (var eg in _effectGraphs)
             eg.ReleaseSceneResources();
         _lastRenderError = null;
@@ -728,6 +755,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _physicsCompositor.Clear();
             _targetOutputIndex = monitorIndex;
             _safeModeStopped = false;
+            _gameStaticApplied = false;
             _lastRenderError = null;
 
             _mouseTracker ??= new DesktopMouseTracker(_canvasBounds);
@@ -735,20 +763,25 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
             if (_shaderPresenters.Count != _outputs.Count)
             {
-                foreach (var sp in _shaderPresenters)
+                ReleaseWebHosts();
+
+        foreach (var sp in _shaderPresenters)
                     sp.Dispose();
                 _shaderPresenters.Clear();
                 foreach (var (_, presenter) in _outputs)
                     _shaderPresenters.Add(new ShaderEffectPresenter(presenter));
             }
 
-            foreach (var sp in _shaderPresenters)
+            ReleaseWebHosts();
+
+        foreach (var sp in _shaderPresenters)
                 sp.SetPreset(preset.ShaderKey);
 
             _interactiveActive = true;
             _dynamicSceneActive = false;
             _activeDynamicRecipe = null;
             _cachedDynamicSourcePath = null;
+            ReleaseWebHosts();
             foreach (var eg in _effectGraphs)
                 eg.ReleaseSceneResources();
             _activeShaderKey = preset.ShaderKey;
@@ -795,6 +828,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private string? PreviewDynamicScene(DynamicSceneRecipe recipe, int? monitorIndex = null)
     {
+        recipe = DynamicSceneStore.Normalize(recipe);
         var validation = WallpaperValidator.ValidateFile(recipe.SourceImagePath);
         if (!validation.IsValid || validation.IsVideo)
             return validation.IsVideo ? "Dynamic scenes require a static image source." : validation.Reason;
@@ -809,6 +843,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _safeModeStopped = false;
             _interactiveActive = false;
             _activeShaderKey = null;
+            ReleaseWebHosts();
             _lastRenderError = null;
 
             _mouseTracker ??= new DesktopMouseTracker(_canvasBounds);
@@ -860,10 +895,107 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _effectGraphs.Add(new EffectsRenderGraph(presenter));
     }
 
+    public string? ApplyWebWallpaper(string webId, int monitorIndex = -1)
+    {
+        _webWallpaperStore.Load();
+        var entry = _webWallpaperStore.FindById(webId);
+        if (entry is null || !Directory.Exists(entry.RootDir))
+            return "Web wallpaper not found.";
+
+        try
+        {
+            _decoder?.Dispose();
+            _decoder = null;
+            _physicsCompositor.Clear();
+            _targetOutputIndex = monitorIndex;
+            _safeModeStopped = false;
+            _interactiveActive = false;
+            _dynamicSceneActive = false;
+            _activeDynamicRecipe = null;
+            _cachedDynamicSourcePath = null;
+            _activeShaderKey = null;
+            foreach (var eg in _effectGraphs)
+                eg.ReleaseSceneResources();
+            _frameTimer.Stop();
+            _lastRenderError = null;
+
+            if (_webHosts.Count != _outputs.Count)
+            {
+                ReleaseWebHosts();
+                foreach (var (host, presenter) in _outputs)
+                {
+                    presenter.ReleaseStagingTexture();
+                    _webHosts.Add(new WebWallpaperHost(host, _paths));
+                }
+            }
+
+            _webInputForwarder ??= new DesktopWebInputForwarder(ResolveWebInputTarget);
+            _activeWebEntry = entry;
+            _webActive = true;
+
+            for (var i = 0; i < _webHosts.Count; i++)
+            {
+                if (_targetOutputIndex < 0 || _targetOutputIndex == i)
+                    _ = _webHosts[i].LoadAsync(entry);
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.PreviewImagePath) && File.Exists(entry.PreviewImagePath))
+            {
+                using var staticDec = new StaticImageDecoder(entry.PreviewImagePath);
+                if (staticDec.TryReadNextFrame(out var previewFrame))
+                    SaveAndApplyStaticFallback(previewFrame);
+            }
+
+            _settings.ActiveWallpaperKind = WallpaperKind.Web;
+            _settings.ActiveWebWallpaperId = entry.Id;
+            _settings.ActiveMonitorIndex = monitorIndex;
+            _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+            _settings.Save(_paths);
+
+            UpdatePlaybackState();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            ReleaseWebHosts();
+            TriggerStaticFallback($"Web wallpaper error: {ex.Message}");
+            return ex.Message;
+        }
+    }
+
+    private (nint TargetHwnd, Rectangle ScreenBounds) ResolveWebInputTarget(Point pt)
+    {
+        for (var i = 0; i < _webHosts.Count; i++)
+        {
+            if (_targetOutputIndex >= 0 && _targetOutputIndex != i)
+                continue;
+
+            var bounds = _outputs[i].Host.Bounds;
+            if (bounds.Contains(pt))
+                return (_webHosts[i].GetInputTargetHwnd(), bounds);
+        }
+
+        return (nint.Zero, Rectangle.Empty);
+    }
+
+    private void ReleaseWebHosts()
+    {
+        _webActive = false;
+        _activeWebEntry = null;
+        _webInputForwarder?.Dispose();
+        _webInputForwarder = null;
+
+        foreach (var wh in _webHosts)
+            wh.Dispose();
+        _webHosts.Clear();
+    }
+
     private void EnsureShaderPresenters()
     {
         if (_shaderPresenters.Count == _outputs.Count)
             return;
+
+        ReleaseWebHosts();
 
         foreach (var sp in _shaderPresenters)
             sp.Dispose();
@@ -881,11 +1013,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_safeModeStopped)
             return;
 
+        var wasWebOrInteractive = _webActive || _interactiveActive;
         _safeModeStopped = true;
         _interactiveActive = false;
         _dynamicSceneActive = false;
         _activeDynamicRecipe = null;
         _cachedDynamicSourcePath = null;
+        ReleaseWebHosts();
         foreach (var eg in _effectGraphs)
             eg.ReleaseSceneResources();
         _lastRenderError = reason;
@@ -895,7 +1029,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_mouseTracker is not null)
             _mouseTracker.IsPaused = true;
 
-        var fallbackPath = Path.Combine(_paths.FallbackDir, "current.png");
+        var fallbackPath = wasWebOrInteractive
+            ? (ResolveBestStaticWallpaperPath() ?? Path.Combine(_paths.FallbackDir, "current.png"))
+            : Path.Combine(_paths.FallbackDir, "current.png");
+        if (!File.Exists(fallbackPath))
+            fallbackPath = ResolveBestStaticWallpaperPath() ?? fallbackPath;
         DesktopFallback.ApplyStaticFallback(fallbackPath);
         foreach (var (host, presenter) in _outputs)
         {
@@ -911,20 +1049,47 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         var anyPause = _userPaused || _occludedPaused || _powerOrLockPaused || _loadPaused || _safeModeStopped;
         var hasVideo = _interactiveActive || _dynamicSceneActive || _decoder is { IsStatic: false };
-        var needsPhysicsLoop = (_decoder is null || _decoder.IsStatic) && _physicsEnabled && !_interactiveActive && !_dynamicSceneActive;
+        var needsPhysicsLoop = (_decoder is null || _decoder.IsStatic) && _physicsEnabled && !_interactiveActive && !_dynamicSceneActive && !_webActive;
+        var gameOrLoadPaused = (_occludedPaused || _loadPaused) && (hasVideo || needsPhysicsLoop || _webActive);
 
-        if (_mouseTracker is not null)
+        if (gameOrLoadPaused && !_gameStaticApplied)
         {
-            var cursorActive = (_interactiveActive && _settings.InteractiveCursorReactive)
-                || (_dynamicSceneActive && (_activeDynamicRecipe?.Camera.CursorReactive ?? true));
-            _mouseTracker.IsPaused = anyPause || !cursorActive;
+            _gameStaticApplied = true;
+            var bestStatic = ResolveBestStaticWallpaperPath();
+            if (!string.IsNullOrWhiteSpace(bestStatic))
+                DesktopFallback.ApplyStaticFallback(bestStatic);
+        }
+        else if (!gameOrLoadPaused && _gameStaticApplied)
+        {
+            _gameStaticApplied = false;
         }
 
-        if (anyPause || (!hasVideo && !needsPhysicsLoop))
+        if (_webInputForwarder is not null)
+            _webInputForwarder.IsPaused = anyPause || !_webActive;
+
+        if (_webActive)
         {
             _frameTimer.Stop();
-            if (!hasVideo && !needsPhysicsLoop)
+            for (var i = 0; i < _outputs.Count; i++)
             {
+                var shouldShow = !anyPause && (_targetOutputIndex < 0 || _targetOutputIndex == i);
+                if (shouldShow && !_outputs[i].Host.Visible)
+                    _outputs[i].Host.Show();
+                else if (!shouldShow && _outputs[i].Host.Visible)
+                    _outputs[i].Host.Hide();
+
+                if (i < _webHosts.Count)
+                    _ = _webHosts[i].SetPausedAsync(anyPause || !shouldShow);
+            }
+        }
+        else if (anyPause || (!hasVideo && !needsPhysicsLoop))
+        {
+            _frameTimer.Stop();
+            if (gameOrLoadPaused || (!hasVideo && !needsPhysicsLoop))
+            {
+                foreach (var eg in _effectGraphs)
+                    eg.TrimRenderTargets();
+
                 foreach (var (host, presenter) in _outputs)
                 {
                     presenter.ReleaseStagingTexture();
@@ -944,6 +1109,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
             }
             _lastFrameTicks = _frameClock.ElapsedTicks;
             _frameTimer.Start();
+        }
+
+        if (_mouseTracker is not null && !_webActive)
+        {
+            var cursorActive = (_interactiveActive && _settings.InteractiveCursorReactive)
+                || (_dynamicSceneActive && (_activeDynamicRecipe?.Camera.CursorReactive ?? true));
+            _mouseTracker.IsPaused = anyPause || !cursorActive;
+        }
+
+        if (anyPause && (DateTimeOffset.UtcNow - _lastTrimUtc).TotalSeconds >= 10)
+        {
+            _lastTrimUtc = DateTimeOffset.UtcNow;
+            _ = Task.Run(ResourceWatchdog.TrimProcessMemory);
         }
 
         _trayIcon.Text = _safeModeStopped
@@ -1215,6 +1393,47 @@ internal sealed class TrayApplicationContext : ApplicationContext
         DesktopFallback.ApplyStaticFallback(fallbackPath);
     }
 
+    private string? ResolveBestStaticWallpaperPath()
+    {
+        var monIdx = _targetOutputIndex >= 0 ? _targetOutputIndex : 0;
+        if (_settings.PerMonitorStaticWallpapers.TryGetValue(monIdx, out var perMonPath) &&
+            IsValidStaticImageFile(perMonPath))
+        {
+            return perMonPath;
+        }
+
+        foreach (var kv in _settings.PerMonitorStaticWallpapers)
+        {
+            if (IsValidStaticImageFile(kv.Value))
+                return kv.Value;
+        }
+
+        if (IsValidStaticImageFile(_settings.ActiveWallpaperPath))
+            return _settings.ActiveWallpaperPath;
+
+        _libraryStore.Load();
+        var bestLibrary = _libraryStore.Entries
+            .Where(e => e.Kind == WallpaperKind.Static && IsValidStaticImageFile(e.StoredPath))
+            .OrderByDescending(e => (long)e.Width * e.Height)
+            .ThenByDescending(e => e.FileSizeBytes)
+            .FirstOrDefault();
+
+        if (bestLibrary is not null)
+            return bestLibrary.StoredPath;
+
+        var currentFallback = Path.Combine(_paths.FallbackDir, "current.png");
+        return File.Exists(currentFallback) ? currentFallback : null;
+    }
+
+    private static bool IsValidStaticImageFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return false;
+
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext is ".png" or ".jpg" or ".jpeg" or ".bmp";
+    }
+
     private static Icon CreateMinimalTrayIcon()
     {
         using var stream = typeof(TrayApplicationContext).Assembly.GetManifestResourceStream("ProjectWall.Renderer.Assets.ProjectWall.ico");
@@ -1254,12 +1473,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _frameTimer.Dispose();
         _folderWatcher.Dispose();
         _dynamicSceneStore.Dispose();
+        _webWallpaperStore.Dispose();
+        ReleaseWebHosts();
         _watchdog.Dispose();
         _systemMonitor.Dispose();
         _occlusionMonitor.Dispose();
         _colliderTracker?.Dispose();
         _mouseTracker?.Dispose();
         _decoder?.Dispose();
+
+        ReleaseWebHosts();
 
         foreach (var sp in _shaderPresenters)
             sp.Dispose();

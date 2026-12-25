@@ -6,12 +6,26 @@ public static partial class DesktopIconsHelper
 {
     private const int SwHide = 0;
     private const int SwShow = 5;
+    private const uint WmCommand = 0x0111;
+    private const int CmdToggleDesktopIcons = 0x7402;
 
     public static bool SetDesktopIconsVisible(bool visible)
     {
         var defView = FindShellDefView();
         if (defView == IntPtr.Zero)
             return false;
+
+        if (!IsWindowVisible(defView))
+            ShowWindow(defView, SwShow);
+
+        var listView = FindWindowEx(defView, IntPtr.Zero, "SysListView32", "FolderView");
+        if (listView != IntPtr.Zero)
+        {
+            var currentlyVisible = IsWindowVisible(listView);
+            if (currentlyVisible != visible)
+                SendMessage(defView, WmCommand, new IntPtr(CmdToggleDesktopIcons), IntPtr.Zero);
+            return true;
+        }
 
         ShowWindow(defView, visible ? SwShow : SwHide);
         return true;
@@ -57,4 +71,11 @@ public static partial class DesktopIconsHelper
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 }

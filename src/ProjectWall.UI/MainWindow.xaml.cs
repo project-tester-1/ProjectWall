@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -13,6 +14,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ProjectWall.Core;
+using ProjectWall.Core.Desktop;
 using ProjectWall.Core.Ipc;
 using ProjectWall.Core.Media;
 using ProjectWall.Core.Security;
@@ -38,14 +40,19 @@ public partial class MainWindow : Window
         Videos,
         Animated,
         Interactive,
-        Dynamic
+        Dynamic,
+        Web
     }
 
     private readonly AppPaths _paths;
     private readonly LibraryStore _libraryStore;
     private readonly DynamicSceneStore _dynamicSceneStore;
+    private readonly WebWallpaperStore _webWallpaperStore;
     private readonly HashSet<string> _selectedIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, BitmapImage?> _thumbCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _dashboardTimer;
+    private CancellationTokenSource? _thumbLoadCts;
+    private bool _skipInitialStoreReload = true;
     private AppSettings _settings;
     private string? _currentFolder;
     private string _searchQuery = string.Empty;
@@ -66,12 +73,13 @@ public partial class MainWindow : Window
         _paths.EnsureDirectoriesExist();
         _libraryStore = new LibraryStore(_paths);
         _dynamicSceneStore = new DynamicSceneStore(_paths);
+        _webWallpaperStore = new WebWallpaperStore(_paths);
         _settings = AppSettings.Load(_paths);
 
         MonitorModeCombo.ItemsSource = Enum.GetValues<MultiMonitorMode>();
         FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
         FitModeCombo.SelectedItem = _settings.FitMode;
-        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic" };
+        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic", "Web (HTML5)" };
         MediaFilterCombo.SelectedIndex = 0;
 
         SortModeCombo.ItemsSource = new[]
@@ -106,6 +114,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _thumbLoadCts?.Cancel();
+        _thumbLoadCts?.Dispose();
         if (_smallIconHandle != IntPtr.Zero)
         {
             DestroyIcon(_smallIconHandle);
@@ -313,6 +323,13 @@ public partial class MainWindow : Window
 
     private async Task EnsureRendererRunningOnStartupAsync()
     {
+        if (Process.GetProcessesByName("ProjectWall.Renderer").Length == 0)
+        {
+            await StartRendererAndWaitAsync();
+            await RefreshDisplayTargetsAsync();
+            return;
+        }
+
         var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.GetStatus));
         if (!resp.Ok)
             await StartRendererAndWaitAsync();
@@ -658,8 +675,16 @@ public partial class MainWindow : Window
 
     private void RefreshLibraryList()
     {
-        _libraryStore.Load();
-        _dynamicSceneStore.Load();
+        if (_skipInitialStoreReload)
+        {
+            _skipInitialStoreReload = false;
+        }
+        else
+        {
+            _libraryStore.Load();
+            _dynamicSceneStore.Load();
+            _webWallpaperStore.Load();
+        }
         var borderBrush = (Brush)FindResource("BorderBrush");
         var accentBrush = (Brush)FindResource("AccentBrush");
         var cardBrush = (Brush)FindResource("CardBrush");
@@ -734,6 +759,8 @@ public partial class MainWindow : Window
                     .Select(p =>
                     {
                         var isSelected = _selectedIds.Contains(p.Id);
+                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v1.png");
+                        var thumb = LoadThumbnail(previewPath, false);
                         return new LibraryCardView(
                             IsFolder: false,
                             IsInteractive: true,
@@ -750,7 +777,7 @@ public partial class MainWindow : Window
                             SizeAndValidation: "GPU Shader • INTERACTIVE",
                             ScanTooltip: p.Description,
                             PrimaryActionText: "Set as Wallpaper",
-                            PlaceholderLabel: "INTERACTIVE",
+                            PlaceholderLabel: string.Empty,
                             FolderHeroVisibility: Visibility.Collapsed,
                             FolderCountText: string.Empty,
                             PreviewMenuVisibility: Visibility.Collapsed,
@@ -759,7 +786,7 @@ public partial class MainWindow : Window
                             ScanDotBrush: (Brush)FindResource("GoldBrush"),
                             CardBorderBrush: isSelected ? accentBrush : borderBrush,
                             CardBackground: isSelected ? selectedBrush : cardBrush,
-                            Thumbnail: null);
+                            Thumbnail: thumb);
                     })
                 : [];
 
@@ -800,13 +827,53 @@ public partial class MainWindow : Window
                     })
                 : [];
 
+            var webCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Web)
+                ? _webWallpaperStore.Entries
+                    .Where(w => string.IsNullOrEmpty(query) || w.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .Select(w =>
+                    {
+                        var cardId = $"web:{w.Id}";
+                        var isSelected = _selectedIds.Contains(cardId);
+                        var thumb = !string.IsNullOrWhiteSpace(w.PreviewImagePath) && File.Exists(w.PreviewImagePath)
+                            ? LoadThumbnail(w.PreviewImagePath, false)
+                            : null;
+                        var scanLabel = w.ScanOutcome == AvScanOutcome.Clean ? "Clean" : "Unscanned";
+                        return new LibraryCardView(
+                            IsFolder: false,
+                            IsInteractive: false,
+                            IsDynamic: false,
+                            Id: cardId,
+                            DisplayName: w.Name,
+                            StoredPath: w.RootDir,
+                            IsVideo: false,
+                            FileSizeBytes: w.TotalSizeBytes,
+                            ImportedAtUtc: w.ImportedAtUtc,
+                            TypeAndResolution: $"HTML5 Web • {w.FileCount} files",
+                            SizeText: FormatBytes(w.TotalSizeBytes),
+                            ValidationText: scanLabel,
+                            SizeAndValidation: $"{FormatBytes(w.TotalSizeBytes)} • {scanLabel}",
+                            ScanTooltip: w.ScanNote,
+                            PrimaryActionText: "Set as Wallpaper",
+                            PlaceholderLabel: thumb is null ? "HTML5" : string.Empty,
+                            FolderHeroVisibility: Visibility.Collapsed,
+                            FolderCountText: string.Empty,
+                            PreviewMenuVisibility: Visibility.Collapsed,
+                            MakeDynamicVisibility: Visibility.Collapsed,
+                            DynamicBadgeVisibility: Visibility.Collapsed,
+                            ScanDotBrush: w.ScanOutcome == AvScanOutcome.Clean ? successBrush : warningBrush,
+                            CardBorderBrush: isSelected ? accentBrush : borderBrush,
+                            CardBackground: isSelected ? selectedBrush : cardBrush,
+                            Thumbnail: thumb);
+                    })
+                : [];
+
             var looseCards = _libraryStore.Entries
                 .Where(e => string.IsNullOrWhiteSpace(e.FolderName))
                 .Where(MatchesFilter)
                 .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, selectedBrush, successBrush, warningBrush, errorBrush));
 
-            cards = SortCards(folderCards).Concat(dynamicCards).Concat(interactiveCards).Concat(SortCards(looseCards)).ToList();
+            cards = SortCards(folderCards).Concat(dynamicCards).Concat(webCards).Concat(interactiveCards).Concat(SortCards(looseCards)).ToList();
         }
 
         LibraryGridControl.ItemsSource = _isListView ? null : cards;
@@ -818,6 +885,7 @@ public partial class MainWindow : Window
         UpdateEmptyState(cards.Count == 0, query);
         UpdateSelectionBar();
         UpdateDetailsPanel(cards);
+        QueueMissingThumbnails(cards);
     }
 
     private void UpdateDetailsPanel(IReadOnlyList<LibraryCardView> cards)
@@ -1078,9 +1146,82 @@ public partial class MainWindow : Window
         return $"{bytes / (1024.0 * 1024.0):0.#} MB";
     }
 
-    private static BitmapImage? LoadThumbnail(string storedPath, bool isVideo)
+    private BitmapImage? LoadThumbnail(string storedPath, bool isVideo)
     {
-        if (isVideo || !File.Exists(storedPath))
+        if (isVideo || string.IsNullOrWhiteSpace(storedPath))
+            return null;
+
+        return _thumbCache.TryGetValue(storedPath, out var cached) ? cached : null;
+    }
+
+    private void QueueMissingThumbnails(List<LibraryCardView> cards)
+    {
+        _thumbLoadCts?.Cancel();
+        _thumbLoadCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _thumbLoadCts = cts;
+        var token = cts.Token;
+
+        var pending = new List<(LibraryCardView Card, string Path)>();
+        foreach (var card in cards)
+        {
+            if (card.Thumbnail is not null || card.IsFolder)
+                continue;
+
+            string? path = null;
+            if (card.IsInteractive)
+                path = $"interactive:{card.Id}";
+            else if (card.Id.StartsWith("web:", StringComparison.Ordinal))
+                path = _webWallpaperStore.FindById(card.Id["web:".Length..])?.PreviewImagePath;
+            else if (card.IsVideo)
+                path = Path.Combine(_paths.ThumbnailsDir, $"{card.Id}.png");
+            else
+                path = card.StoredPath;
+
+            if (!string.IsNullOrWhiteSpace(path))
+                pending.Add((card, path));
+        }
+
+        if (pending.Count == 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Parallel.ForEachAsync(
+                    pending,
+                    new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token },
+                    (item, ct) =>
+                    {
+                        if (ct.IsCancellationRequested)
+                            return ValueTask.CompletedTask;
+
+                        var resolvedPath = item.Path.StartsWith("interactive:", StringComparison.Ordinal)
+                            ? InteractivePreviewGenerator.EnsurePreviewPng(_paths.ThumbnailsDir, item.Path["interactive:".Length..])
+                            : item.Path;
+
+                        var bmp = _thumbCache.GetOrAdd(resolvedPath, static p => DecodeFrozenThumbnail(p));
+                        if (bmp is not null && !ct.IsCancellationRequested)
+                        {
+                            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                            {
+                                if (!ct.IsCancellationRequested)
+                                    item.Card.Thumbnail = bmp;
+                            });
+                        }
+                        return ValueTask.CompletedTask;
+                    });
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, token);
+    }
+
+    private static BitmapImage? DecodeFrozenThumbnail(string path)
+    {
+        if (!File.Exists(path))
             return null;
 
         try
@@ -1089,7 +1230,7 @@ public partial class MainWindow : Window
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.DecodePixelWidth = 240;
-            bmp.UriSource = new Uri(storedPath, UriKind.Absolute);
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();
             return bmp;
@@ -1210,6 +1351,7 @@ public partial class MainWindow : Window
             3 => MediaTypeFilter.Animated,
             4 => MediaTypeFilter.Interactive,
             5 => MediaTypeFilter.Dynamic,
+            6 => MediaTypeFilter.Web,
             _ => MediaTypeFilter.All
         };
         if (IsLoaded)
@@ -1264,9 +1406,12 @@ public partial class MainWindow : Window
         BindSettingsToUi();
 
         var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.SetDesktopIconsVisible, nextShow ? "true" : "false"));
+        if (!resp.Ok)
+            DesktopIconsHelper.SetDesktopIconsVisible(nextShow);
+
         FooterMessageText.Text = resp.Ok
             ? resp.Message
-            : (nextShow ? "Desktop icons shown (renderer offline)." : "Desktop icons hidden (renderer offline).");
+            : (nextShow ? "Desktop icons shown." : "Desktop icons hidden.");
     }
 
     private void OnGridViewClick(object sender, RoutedEventArgs e)
@@ -1377,6 +1522,12 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true)
             return;
 
+        if (WebWallpaperImporter.IsWebWallpaperFolder(dialog.FolderName))
+        {
+            await ImportWebFolderAsync(dialog.FolderName);
+            return;
+        }
+
         var folderName = Path.GetFileName(dialog.FolderName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         if (string.IsNullOrWhiteSpace(folderName))
             folderName = "Imported Folder";
@@ -1401,9 +1552,16 @@ public partial class MainWindow : Window
         {
             if (Directory.Exists(path))
             {
-                var folderName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                var files = Directory.EnumerateFiles(path, "*.*", SearchOption.TopDirectoryOnly).ToArray();
-                await ImportPathsAsync(files, folderName);
+                if (WebWallpaperImporter.IsWebWallpaperFolder(path))
+                {
+                    await ImportWebFolderAsync(path);
+                }
+                else
+                {
+                    var folderName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    var files = Directory.EnumerateFiles(path, "*.*", SearchOption.TopDirectoryOnly).ToArray();
+                    await ImportPathsAsync(files, folderName);
+                }
             }
             else
             {
@@ -1413,6 +1571,35 @@ public partial class MainWindow : Window
 
         if (looseFiles.Count > 0)
             await ImportPathsAsync(looseFiles, _currentFolder);
+    }
+
+    private async Task ImportWebFolderAsync(string folderPath)
+    {
+        if (_isImporting)
+            return;
+
+        _isImporting = true;
+        SetImportButtonsEnabled(false);
+        ImportLoadingText.Text = "Scanning and importing HTML5 web wallpaper...";
+        ImportLoadingBar.Visibility = Visibility.Visible;
+
+        try
+        {
+            var allowUnscanned = _settings.AllowUnscannedImports;
+            var result = await Task.Run(() =>
+                WebWallpaperImporter.ImportFolder(_paths, _webWallpaperStore, folderPath, allowUnscanned));
+
+            RefreshLibraryList();
+            ImportFeedbackText.Text = result.Message;
+            ImportFeedbackBanner.Visibility = result.Success ? Visibility.Collapsed : Visibility.Visible;
+            FooterMessageText.Text = result.Message;
+        }
+        finally
+        {
+            _isImporting = false;
+            ImportLoadingBar.Visibility = Visibility.Collapsed;
+            SetImportButtonsEnabled(true);
+        }
     }
 
     private async Task ImportPathsAsync(IEnumerable<string> paths, string? folderName)
@@ -1534,6 +1721,12 @@ public partial class MainWindow : Window
             var dynPayload = $"{targetMonitor}|{sceneId}";
             resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyDynamicScene, dynPayload));
         }
+        else if (card.Id.StartsWith("web:", StringComparison.Ordinal))
+        {
+            var webId = card.Id["web:".Length..];
+            var webPayload = $"{targetMonitor}|{webId}";
+            resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ApplyWebWallpaper, webPayload));
+        }
         else if (card.IsInteractive)
         {
             var presetPayload = $"{targetMonitor}|{card.Id}";
@@ -1568,7 +1761,7 @@ public partial class MainWindow : Window
 
     private async Task OpenDynamicStudioAsync(LibraryCardView card)
     {
-        if (card.IsFolder || card.IsInteractive || card.IsVideo || string.IsNullOrWhiteSpace(card.StoredPath))
+        if (card.IsFolder || card.IsInteractive || card.IsVideo || card.Id.StartsWith("web:", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(card.StoredPath))
             return;
 
         var existingRecipe = card.IsDynamic ? _dynamicSceneStore.FindById(card.Id["dyn:".Length..]) : null;
@@ -1616,6 +1809,24 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (card.Id.StartsWith("web:", StringComparison.Ordinal))
+        {
+            var confirmWeb = MessageBox.Show(
+                this,
+                $"Remove HTML5 wallpaper \"{card.DisplayName}\" from your library?",
+                "Confirm Removal",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirmWeb != MessageBoxResult.Yes)
+                return;
+
+            _webWallpaperStore.Remove(card.Id["web:".Length..]);
+            _selectedIds.Remove(card.Id);
+            RefreshLibraryList();
+            FooterMessageText.Text = $"Removed HTML5 wallpaper \"{card.DisplayName}\".";
+            return;
+        }
+
         var targetDesc = card.IsFolder
             ? $"Remove collection \"{card.DisplayName}\" from your library?\n\nYour original files on disk will be preserved."
             : $"Remove \"{card.DisplayName}\" from your library?\n\nYour original file on disk will be preserved.";
@@ -1653,6 +1864,8 @@ public partial class MainWindow : Window
         {
             if (id.StartsWith("dyn:", StringComparison.Ordinal))
                 _dynamicSceneStore.Remove(id["dyn:".Length..]);
+            else if (id.StartsWith("web:", StringComparison.Ordinal))
+                _webWallpaperStore.Remove(id["web:".Length..]);
             else if (id.StartsWith("folder:", StringComparison.Ordinal))
                 _libraryStore.RemoveFolder(id["folder:".Length..]);
             else
@@ -1798,30 +2011,102 @@ public partial class MainWindow : Window
     private void OnWindowStateChanged(object? sender, EventArgs e) =>
         RootShellGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
 
-    private sealed record LibraryCardView(
-        bool IsFolder,
-        bool IsInteractive,
-        bool IsDynamic,
-        string Id,
-        string DisplayName,
-        string StoredPath,
-        bool IsVideo,
-        long FileSizeBytes,
-        DateTimeOffset ImportedAtUtc,
-        string TypeAndResolution,
-        string SizeText,
-        string ValidationText,
-        string SizeAndValidation,
-        string ScanTooltip,
-        string PrimaryActionText,
-        string PlaceholderLabel,
-        Visibility FolderHeroVisibility,
-        string FolderCountText,
-        Visibility PreviewMenuVisibility,
-        Visibility MakeDynamicVisibility,
-        Visibility DynamicBadgeVisibility,
-        Brush ScanDotBrush,
-        Brush CardBorderBrush,
-        Brush CardBackground,
-        BitmapImage? Thumbnail);
+    private sealed class LibraryCardView : INotifyPropertyChanged
+    {
+        private BitmapImage? _thumbnail;
+
+        public LibraryCardView(
+            bool IsFolder,
+            bool IsInteractive,
+            bool IsDynamic,
+            string Id,
+            string DisplayName,
+            string StoredPath,
+            bool IsVideo,
+            long FileSizeBytes,
+            DateTimeOffset ImportedAtUtc,
+            string TypeAndResolution,
+            string SizeText,
+            string ValidationText,
+            string SizeAndValidation,
+            string ScanTooltip,
+            string PrimaryActionText,
+            string PlaceholderLabel,
+            Visibility FolderHeroVisibility,
+            string FolderCountText,
+            Visibility PreviewMenuVisibility,
+            Visibility MakeDynamicVisibility,
+            Visibility DynamicBadgeVisibility,
+            Brush ScanDotBrush,
+            Brush CardBorderBrush,
+            Brush CardBackground,
+            BitmapImage? Thumbnail)
+        {
+            this.IsFolder = IsFolder;
+            this.IsInteractive = IsInteractive;
+            this.IsDynamic = IsDynamic;
+            this.Id = Id;
+            this.DisplayName = DisplayName;
+            this.StoredPath = StoredPath;
+            this.IsVideo = IsVideo;
+            this.FileSizeBytes = FileSizeBytes;
+            this.ImportedAtUtc = ImportedAtUtc;
+            this.TypeAndResolution = TypeAndResolution;
+            this.SizeText = SizeText;
+            this.ValidationText = ValidationText;
+            this.SizeAndValidation = SizeAndValidation;
+            this.ScanTooltip = ScanTooltip;
+            this.PrimaryActionText = PrimaryActionText;
+            this.PlaceholderLabel = PlaceholderLabel;
+            this.FolderHeroVisibility = FolderHeroVisibility;
+            this.FolderCountText = FolderCountText;
+            this.PreviewMenuVisibility = PreviewMenuVisibility;
+            this.MakeDynamicVisibility = MakeDynamicVisibility;
+            this.DynamicBadgeVisibility = DynamicBadgeVisibility;
+            this.ScanDotBrush = ScanDotBrush;
+            this.CardBorderBrush = CardBorderBrush;
+            this.CardBackground = CardBackground;
+            _thumbnail = Thumbnail;
+        }
+
+        public bool IsFolder { get; }
+        public bool IsInteractive { get; }
+        public bool IsDynamic { get; }
+        public string Id { get; }
+        public string DisplayName { get; }
+        public string StoredPath { get; }
+        public bool IsVideo { get; }
+        public long FileSizeBytes { get; }
+        public DateTimeOffset ImportedAtUtc { get; }
+        public string TypeAndResolution { get; }
+        public string SizeText { get; }
+        public string ValidationText { get; }
+        public string SizeAndValidation { get; }
+        public string ScanTooltip { get; }
+        public string PrimaryActionText { get; }
+        public string PlaceholderLabel { get; }
+        public Visibility FolderHeroVisibility { get; }
+        public string FolderCountText { get; }
+        public Visibility PreviewMenuVisibility { get; }
+        public Visibility MakeDynamicVisibility { get; }
+        public Visibility DynamicBadgeVisibility { get; }
+        public Brush ScanDotBrush { get; }
+        public Brush CardBorderBrush { get; }
+        public Brush CardBackground { get; }
+
+        public BitmapImage? Thumbnail
+        {
+            get => _thumbnail;
+            set
+            {
+                if (!ReferenceEquals(_thumbnail, value))
+                {
+                    _thumbnail = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
 }

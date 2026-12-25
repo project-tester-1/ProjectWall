@@ -11,5 +11,7 @@
     <Company>ProjectWall Contributors</Company>
     <Product>ProjectWall</Product>
     <Version>0.1.0</Version>
+    <TieredPGO>true</TieredPGO>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
 </Project>

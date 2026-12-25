@@ -37,6 +37,7 @@ public sealed class AppSettings
     public WallpaperKind ActiveWallpaperKind { get; set; } = WallpaperKind.Static;
     public string? ActiveInteractivePresetId { get; set; }
     public string? ActiveDynamicSceneId { get; set; }
+    public string? ActiveWebWallpaperId { get; set; }
     public double InteractiveSpeed { get; set; } = 1.0;
     public double InteractiveIntensity { get; set; } = 1.0;
     public string InteractiveAccentHex { get; set; } = "#2563EB";
