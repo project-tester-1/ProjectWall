@@ -64,16 +64,23 @@ public class WebWallpaperTests : IDisposable
     [Fact]
     public void BuiltInWebPresetsAndNewInteractiveShadersResolve()
     {
-        Assert.Equal(8, BuiltInWebPresets.All.Count);
+        Assert.Equal(14, BuiltInWebPresets.All.Count);
         foreach (var preset in BuiltInWebPresets.All)
         {
             var entry = BuiltInWebPresets.ResolveEntry(preset.Id);
             Assert.NotNull(entry);
             Assert.True(File.Exists(Path.Combine(entry!.RootDir, entry.EntryFile)));
+            Assert.True(File.Exists(Path.Combine(entry.RootDir, "project.json")));
+            Assert.True(File.Exists(Path.Combine(entry.RootDir, "preview.png")));
         }
 
+        Assert.Null(BuiltInWebPresets.ResolveEntry("preset_orbital_garden"));
+        Assert.Null(BuiltInWebPresets.ResolveEntry("preset_synth_pad"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_grand_piano"));
+
+        Assert.Equal(7, InteractivePresets.All.Count);
         Assert.NotNull(InteractivePresets.FindById("white_dragon"));
-        Assert.NotNull(InteractivePresets.FindById("quantum_vortex"));
+        Assert.Null(InteractivePresets.FindById("quantum_vortex"));
 
         var dragon = new WhiteDragonState();
         Span<System.Numerics.Vector4> joints = stackalloc System.Numerics.Vector4[8];
@@ -82,6 +89,65 @@ public class WebWallpaperTests : IDisposable
 
         var arcade = new RetroArcadeState();
         Assert.Equal(1, arcade.Level);
+    }
+
+    [Fact]
+    public void BuiltInWebPresetsAndPackAreOfflineAndCopyrightFree()
+    {
+        string[] forbiddenTerms =
+        [
+            "http://", "https://", "fetch(", "XMLHttpRequest", "WebSocket(",
+            "Capcom", "Resident Evil", "Corki", "Vel'Koz", "weavesilk", "Mega Man", "Dr. Wily"
+        ];
+
+        var builtInRoot = Path.Combine(AppContext.BaseDirectory, "WebPresets");
+        Assert.True(Directory.Exists(builtInRoot));
+
+        foreach (var preset in BuiltInWebPresets.All)
+        {
+            var dir = Path.Combine(builtInRoot, preset.FolderKey);
+            Assert.True(Directory.Exists(dir), $"Missing built-in preset folder: {preset.FolderKey}");
+            foreach (var file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+            {
+                var ext = Path.GetExtension(file);
+                if (!ext.Equals(".html", StringComparison.OrdinalIgnoreCase) &&
+                    !ext.Equals(".json", StringComparison.OrdinalIgnoreCase) &&
+                    !ext.Equals(".js", StringComparison.OrdinalIgnoreCase) &&
+                    !ext.Equals(".css", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var content = File.ReadAllText(file)
+                    .Replace("http://www.w3.org/2000/svg", string.Empty, StringComparison.OrdinalIgnoreCase);
+                foreach (var term in forbiddenTerms)
+                {
+                    Assert.DoesNotContain(term, content, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        const string packRoot = @"G:\1\ProjectWall_Wallpaper_Pack";
+        if (Directory.Exists(packRoot))
+        {
+            var paths = new AppPaths(Path.Combine(_tempDir, "pack_app"), Path.Combine(_tempDir, "pack_local"));
+            using var store = new WebWallpaperStore(paths);
+
+            foreach (var preset in BuiltInWebPresets.All)
+            {
+                var packDir = Path.Combine(packRoot, preset.FolderKey);
+                Assert.True(Directory.Exists(packDir), $"Missing pack folder: {packDir}");
+                Assert.True(WebWallpaperImporter.IsWebWallpaperFolder(packDir));
+
+                var imported = WebWallpaperImporter.ImportFolder(paths, store, packDir, allowUnscanned: true);
+                Assert.True(imported.Success, $"Import failed for {preset.FolderKey}: {imported.Message}");
+                Assert.NotNull(imported.Entry);
+                Assert.NotNull(imported.Entry!.PreviewImagePath);
+                Assert.True(File.Exists(imported.Entry.PreviewImagePath));
+            }
+
+            Assert.Equal(14, store.Entries.Count);
+        }
     }
 
     public void Dispose()
