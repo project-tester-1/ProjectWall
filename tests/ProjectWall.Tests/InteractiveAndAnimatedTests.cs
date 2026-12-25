@@ -4,6 +4,8 @@ using ProjectWall.Core.Ipc;
 using ProjectWall.Core.Media;
 using ProjectWall.Core.Security;
 using ProjectWall.Core.Storage;
+using ProjectWall.Renderer.Rendering;
+using Vortice.D3DCompiler;
 using Xunit;
 
 namespace ProjectWall.Tests;
@@ -145,6 +147,55 @@ public class InteractiveAndAnimatedTests : IDisposable
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_synth_pad");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_grand_piano");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_void_invaders");
+    }
+
+    [Fact]
+    public void RetroArcadeStateSupportsDifficultyModesAndEnemyShots()
+    {
+        var easy = new RetroArcadeState();
+        var hard = new RetroArcadeState();
+        float easyBullets = 0, hardBullets = 0;
+
+        for (var step = 0; step < 180; step++)
+        {
+            var eOut = easy.Step(0.05f, 0.5f, 10f, 1.0f, true, GameDifficulty.Easy);
+            var hOut = hard.Step(0.05f, 0.5f, 10f, 1.0f, true, GameDifficulty.Hard);
+            Assert.False(float.IsNaN(eOut.X) || float.IsNaN(hOut.X));
+            Assert.InRange(eOut.X, 0.08f, 0.92f);
+            Assert.InRange(hOut.X, 0.08f, 0.92f);
+            if (easy.EnemyBulletPacked >= 0f) easyBullets++;
+            if (hard.EnemyBulletPacked >= 0f) hardBullets++;
+        }
+
+        Assert.Equal(0, easyBullets);
+        Assert.True(hardBullets > 0, "Hard difficulty should fire enemy laser bolts.");
+
+        // Large dt stability check
+        var clamped = hard.Step(0.25f, 0.99f, 0.01f, 1.0f, true, GameDifficulty.Hard);
+        Assert.InRange(clamped.X, 0.08f, 0.92f);
+    }
+
+    [Fact]
+    public void AllInteractiveShadersCompileAndQuantumVortexIsRemoved()
+    {
+        var sources = ShaderEffectPresenter.ShaderSources;
+        Assert.False(sources.ContainsKey("quantum_vortex"));
+        Assert.Equal(InteractivePresets.All.Count, sources.Count);
+
+        var vs = Compiler.Compile(ShaderEffectPresenter.VertexShaderSource, "main", "FullscreenVS.hlsl", "vs_5_0");
+        Assert.True(vs.Length > 0);
+
+        foreach (var preset in InteractivePresets.All)
+        {
+            Assert.True(sources.TryGetValue(preset.ShaderKey, out var hlsl), $"Missing shader {preset.ShaderKey}");
+            var ps = Compiler.Compile(hlsl!, "main", $"{preset.ShaderKey}.hlsl", "ps_5_0");
+            Assert.True(ps.Length > 0);
+        }
+
+        // Constellation Pulse must anchor stars without shifting the whole sky with cursor parallax
+        Assert.DoesNotContain("uv - par", sources["constellation_pulse"], StringComparison.Ordinal);
+        // Rebuilt Liquid Aurora must not contain legacy tri2 fractal pattern
+        Assert.DoesNotContain("tri2", sources["liquid_aurora"], StringComparison.Ordinal);
     }
 
     public void Dispose()

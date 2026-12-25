@@ -194,7 +194,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
         else if (_settings.ActiveWallpaperKind == WallpaperKind.Web &&
                  !string.IsNullOrWhiteSpace(_settings.ActiveWebWallpaperId))
         {
-            ApplyWebWallpaper(_settings.ActiveWebWallpaperId, _settings.ActiveMonitorIndex);
+            var webErr = ApplyWebWallpaper(_settings.ActiveWebWallpaperId, _settings.ActiveMonitorIndex);
+            if (webErr is not null)
+            {
+                _settings.ActiveWebWallpaperId = null;
+                _settings.ActiveWallpaperKind = WallpaperKind.Static;
+                _settings.Save(_paths);
+                if (!string.IsNullOrWhiteSpace(startWallpaper) && File.Exists(startWallpaper))
+                    LoadWallpaper(startWallpaper, _settings.ActiveMonitorIndex);
+                else
+                {
+                    var fallbackPath = Path.Combine(_paths.FallbackDir, "current.png");
+                    if (File.Exists(fallbackPath))
+                        DesktopFallback.ApplyStaticFallback(fallbackPath);
+                }
+            }
         }
         else if (_settings.ActiveWallpaperKind == WallpaperKind.Interactive &&
                  InteractivePresets.FindById(_settings.ActiveInteractivePresetId) is { } savedPreset)
@@ -371,6 +385,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
                                 _settings.InteractiveAccentHex = update.AccentHex;
                             if (update.CursorReactive.HasValue)
                                 _settings.InteractiveCursorReactive = update.CursorReactive.Value;
+                            if (update.Difficulty.HasValue)
+                                _settings.InteractiveDifficulty = update.Difficulty.Value;
                             _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
                             _settings.Save(_paths);
                             UpdatePlaybackState();
@@ -1248,16 +1264,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
                 if (string.Equals(_activeShaderKey, "retro_arcade", StringComparison.OrdinalIgnoreCase))
                 {
-                    customOverride = _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive);
-                    extraParams = new System.Numerics.Vector4(_retroArcade.Level, 0f, 0f, 0f);
+                    customOverride = _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, _settings.InteractiveDifficulty);
+                    extraParams = new System.Numerics.Vector4(_retroArcade.Level, (float)_settings.InteractiveDifficulty, _retroArcade.EnemyBulletPacked, _retroArcade.ShieldFlash);
                 }
-                else if (string.Equals(_activeShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    var aspect = _outputs.Count > 0
-                        ? (float)_outputs[0].Presenter.TargetWidth / Math.Max(1, _outputs[0].Presenter.TargetHeight)
-                        : 16f / 9f;
-                    _whiteDragon.Step(interactiveDt, aspect, mouse.X, mouse.Y, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, dragonJoints);
-                    hasDragon = true;
+                    extraParams = new System.Numerics.Vector4(0f, (float)_settings.InteractiveDifficulty, 0f, 0f);
+                    if (string.Equals(_activeShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var aspect = _outputs.Count > 0
+                            ? (float)_outputs[0].Presenter.TargetWidth / Math.Max(1, _outputs[0].Presenter.TargetHeight)
+                            : 16f / 9f;
+                        _whiteDragon.Step(interactiveDt, aspect, mouse.X, mouse.Y, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, dragonJoints);
+                        hasDragon = true;
+                    }
                 }
 
                 var presentedFirst = false;
