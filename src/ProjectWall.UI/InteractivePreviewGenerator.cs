@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ProjectWall.Core.Media;
 
 namespace ProjectWall.UI;
 
@@ -12,9 +13,22 @@ internal static class InteractivePreviewGenerator
     public static string EnsurePreviewPng(string thumbnailsDir, string presetId)
     {
         Directory.CreateDirectory(thumbnailsDir);
-        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v1.png");
+        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v2.png");
         if (File.Exists(path))
             return path;
+
+        if (presetId.StartsWith("preset_", StringComparison.OrdinalIgnoreCase) &&
+            BuiltInWebPresets.ResolveEntry(presetId) is { } webEntry)
+        {
+            var bundledPreview = Path.Combine(webEntry.RootDir, "preview.png");
+            if (File.Exists(bundledPreview))
+            {
+                var tmpCopy = $"{path}.{Guid.NewGuid():N}.tmp";
+                File.Copy(bundledPreview, tmpCopy, overwrite: true);
+                File.Move(tmpCopy, path, overwrite: true);
+                return path;
+            }
+        }
 
         var pixels = new byte[Width * Height * 4];
         switch (presetId)
@@ -40,9 +54,6 @@ internal static class InteractivePreviewGenerator
             case "white_dragon":
                 DrawWhiteDragon(pixels);
                 break;
-            case "quantum_vortex":
-                DrawQuantumVortex(pixels);
-                break;
             case "preset_cyber_deck":
                 DrawCyberDeck(pixels);
                 break;
@@ -52,20 +63,38 @@ internal static class InteractivePreviewGenerator
             case "preset_zen_pond":
                 DrawZenPond(pixels);
                 break;
-            case "preset_synth_pad":
-                DrawSynthPad(pixels);
+            case "preset_grand_piano":
+                DrawGrandPiano(pixels);
                 break;
             case "preset_gravity_sand":
                 DrawGravitySand(pixels);
-                break;
-            case "preset_orbital_garden":
-                DrawOrbitalGarden(pixels);
                 break;
             case "preset_origami_mesh":
                 DrawOrigamiMesh(pixels);
                 break;
             case "preset_arcade_pinball":
                 DrawArcadePinball(pixels);
+                break;
+            case "preset_reactor_core":
+                DrawReactorCore(pixels);
+                break;
+            case "preset_holi_burst":
+                DrawHoliBurst(pixels);
+                break;
+            case "preset_winged_dragon":
+                DrawWhiteDragon(pixels);
+                break;
+            case "preset_reptile_cursor":
+                DrawReptileCursor(pixels);
+                break;
+            case "preset_silk_studio":
+                DrawSilkStudio(pixels);
+                break;
+            case "preset_swarm_bugs":
+                DrawSwarmBugs(pixels);
+                break;
+            case "preset_void_invaders":
+                DrawRetroArcade(pixels);
                 break;
             default:
                 FillRect(pixels, 0, 0, Width, Height, 15, 23, 42);
@@ -111,22 +140,31 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawLiquidAurora(byte[] p)
     {
+        const int horizon = 92;
         for (var y = 0; y < Height; y++)
         {
             var ny = y / (double)Height;
+            var isWater = y >= horizon;
+            var sampleY = isWater ? (horizon - (y - horizon)) / (double)Height : ny;
             for (var x = 0; x < Width; x++)
             {
                 var nx = x / (double)Width;
-                var w = Math.Sin(nx * 7.0 + Math.Cos(ny * 5.0) * 1.4) * 0.5 + 0.5;
-                var w2 = Math.Sin((nx + ny) * 9.0 - w * 2.2) * 0.5 + 0.5;
-                var crest = Math.Pow(w * w2, 1.4);
-                var r = (byte)Math.Clamp(8 + crest * 110, 0, 255);
-                var g = (byte)Math.Clamp(20 + w * 120 + crest * 110, 0, 255);
-                var b = (byte)Math.Clamp(48 + w2 * 140 + crest * 70, 0, 255);
+                var band = 0.40 + 0.08 * Math.Sin(nx * 5.4) + 0.04 * Math.Cos(nx * 11.0);
+                var dist = Math.Abs(sampleY - band);
+                var curtain = Math.Exp(-dist * 14.0) * (0.6 + 0.4 * Math.Sin(nx * 24.0));
+                var refl = isWater ? 0.55 : 1.0;
+                var ridge = !isWater && y > horizon - 8 - (int)(4 * Math.Abs(Math.Sin(nx * 19.0)));
+                if (ridge)
+                {
+                    SetPixel(p, x, y, 4, 8, 16);
+                    continue;
+                }
+                var r = (byte)Math.Clamp((4 + curtain * 95) * refl, 0, 255);
+                var g = (byte)Math.Clamp((12 + curtain * 235) * refl, 0, 255);
+                var b = (byte)Math.Clamp((28 + curtain * 185) * refl, 0, 255);
                 SetPixel(p, x, y, r, g, b);
             }
         }
-        DrawGlowDot(p, 152, 68, 9, 224, 248, 255);
     }
 
     private static void DrawCyberHorizon(byte[] p)
@@ -231,18 +269,76 @@ internal static class InteractivePreviewGenerator
         DrawGlowDot(p, 189, 66, 3, 56, 189, 248);
     }
 
-    private static void DrawQuantumVortex(byte[] p)
+    private static void DrawGrandPiano(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 4, 7, 18);
-        for (var i = 0; i < 180; i++)
+        FillRect(p, 0, 0, Width, Height, 14, 10, 10);
+        FillRect(p, 18, 42, 204, 62, 242, 240, 234);
+        for (var i = 0; i < 12; i++)
         {
-            var a = i * 0.25;
-            var r = 6 + i * 0.38;
-            var x = (int)(Width / 2 + Math.Cos(a) * r);
-            var y = (int)(Height / 2 + Math.Sin(a) * r * 0.68);
-            DrawGlowDot(p, x, y, 4, 56, 189, 248);
+            var kx = 18 + i * 17;
+            DrawLine(p, kx, 42, kx, 103, 180, 178, 172);
+            if (i % 7 is 0 or 1 or 3 or 4 or 5)
+                FillRect(p, kx + 11, 42, 10, 38, 18, 18, 22);
         }
-        DrawGlowDot(p, Width / 2, Height / 2, 12, 224, 242, 254);
+        DrawGlowDot(p, 112, 34, 18, 250, 204, 21);
+    }
+
+    private static void DrawReactorCore(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 5, 11, 14);
+        DrawGlowDot(p, Width / 2, Height / 2, 28, 249, 115, 22);
+        DrawGlowDot(p, Width / 2, Height / 2, 14, 56, 189, 248);
+        FillRect(p, 12, 12, 62, 14, 14, 48, 56);
+        FillRect(p, 158, 96, 68, 24, 14, 48, 56);
+    }
+
+    private static void DrawHoliBurst(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
+        DrawGlowDot(p, 76, 58, 30, 236, 72, 153);
+        DrawGlowDot(p, 122, 46, 26, 34, 211, 238);
+        DrawGlowDot(p, 156, 82, 28, 250, 204, 21);
+        DrawGlowDot(p, 96, 94, 22, 168, 85, 247);
+    }
+
+    private static void DrawReptileCursor(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
+        DrawLine(p, 48, 96, 168, 42, 245, 248, 255);
+        for (var i = 0; i < 5; i++)
+        {
+            var x = 86 + i * 16;
+            var y = 78 - i * 7;
+            DrawLine(p, x, y, x - 12, y - 14, 220, 228, 240);
+            DrawLine(p, x, y, x + 12, y + 14, 220, 228, 240);
+        }
+    }
+
+    private static void DrawSilkStudio(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
+        for (var k = 0; k < 6; k++)
+        {
+            var a = k * Math.PI / 3.0;
+            var x = (int)(Width / 2 + Math.Cos(a) * 42);
+            var y = (int)(Height / 2 + Math.Sin(a) * 42);
+            DrawGlowDot(p, x, y, 18, 96, 165, 250);
+        }
+    }
+
+    private static void DrawSwarmBugs(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
+        (int X, int Y, byte R, byte G, byte B)[] bugs =
+        [
+            (48, 36, 102, 187, 255), (168, 42, 102, 187, 255),
+            (118, 72, 204, 102, 102), (186, 98, 102, 204, 102), (66, 102, 102, 187, 255)
+        ];
+        foreach (var (x, y, r, g, b) in bugs)
+        {
+            DrawLine(p, x - 18, y + 8, x, y, r, g, b);
+            FillRect(p, x - 3, y - 3, 6, 6, r, g, b);
+        }
     }
 
     private static void DrawCyberDeck(byte[] p)
@@ -274,17 +370,6 @@ internal static class InteractivePreviewGenerator
         DrawGlowDot(p, 108, 70, 5, 255, 247, 237);
     }
 
-    private static void DrawSynthPad(byte[] p)
-    {
-        FillRect(p, 0, 0, Width, Height, 9, 8, 20);
-        for (var r = 0; r < 4; r++)
-            for (var c = 0; c < 8; c++)
-            {
-                var lit = (r + c) % 3 == 0;
-                FillRect(p, 28 + c * 23, 22 + r * 23, 18, 18, lit ? (byte)37 : (byte)26, lit ? (byte)99 : (byte)25, lit ? (byte)235 : (byte)54);
-            }
-    }
-
     private static void DrawGravitySand(byte[] p)
     {
         FillRect(p, 0, 0, Width, Height, 6, 8, 15);
@@ -293,14 +378,6 @@ internal static class InteractivePreviewGenerator
                 if (x + y > 170) SetPixel(p, x, y, 245, 198, 66);
         FillRect(p, 140, 102, 65, 33, 56, 189, 248);
         DrawGlowDot(p, 90, 58, 10, 249, 115, 22);
-    }
-
-    private static void DrawOrbitalGarden(byte[] p)
-    {
-        FillRect(p, 0, 0, Width, Height, 3, 5, 11);
-        DrawGlowDot(p, 120, 68, 14, 250, 204, 21);
-        DrawGlowDot(p, 72, 46, 5, 56, 189, 248);
-        DrawGlowDot(p, 174, 84, 6, 167, 139, 250);
     }
 
     private static void DrawOrigamiMesh(byte[] p)

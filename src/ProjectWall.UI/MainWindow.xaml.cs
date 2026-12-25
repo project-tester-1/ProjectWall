@@ -81,6 +81,8 @@ public partial class MainWindow : Window
         MonitorModeCombo.ItemsSource = Enum.GetValues<MultiMonitorMode>();
         FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
         FitModeCombo.SelectedItem = _settings.FitMode;
+        InteractiveDifficultyCombo.ItemsSource = Enum.GetValues<GameDifficulty>();
+        InteractiveDifficultyCombo.SelectedItem = _settings.InteractiveDifficulty;
         MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic", "Web (HTML5)", "Live", "Turbo" };
         MediaFilterCombo.SelectedIndex = 0;
 
@@ -762,7 +764,7 @@ public partial class MainWindow : Window
                     .Select(p =>
                     {
                         var isSelected = _selectedIds.Contains(p.Id);
-                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v1.png");
+                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v2.png");
                         var thumb = LoadThumbnail(previewPath, false);
                         return new LibraryCardView(
                             IsFolder: false,
@@ -878,7 +880,7 @@ public partial class MainWindow : Window
                     {
                         var cardId = $"web:{p.Id}";
                         var isSelected = _selectedIds.Contains(cardId);
-                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v1.png");
+                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v2.png");
                         var thumb = LoadThumbnail(previewPath, false);
                         return new LibraryCardView(
                             IsFolder: false,
@@ -969,11 +971,19 @@ public partial class MainWindow : Window
                 InteractiveSpeedValue.Text = $"{InteractiveSpeedSlider.Value:0.0}x";
                 InteractiveIntensityValue.Text = $"{InteractiveIntensitySlider.Value:0.0}x";
                 InteractiveCursorBox.IsChecked = _settings.InteractiveCursorReactive;
+                InteractiveDifficultyPanel.Visibility = card.Id is "retro_arcade" or "infinity_runner"
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                InteractiveDifficultyCombo.SelectedItem = _settings.InteractiveDifficulty;
             }
             finally
             {
                 _suppressEffectSync = false;
             }
+        }
+        else
+        {
+            InteractiveDifficultyPanel.Visibility = Visibility.Collapsed;
         }
         DetailsPanel.Tag = card;
     }
@@ -990,11 +1000,20 @@ public partial class MainWindow : Window
             await SendInteractiveParamsUpdateAsync();
     }
 
+    private async void OnInteractiveDifficultyChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressEffectSync && IsLoaded)
+            await SendInteractiveParamsUpdateAsync();
+    }
+
     private async Task SendInteractiveParamsUpdateAsync()
     {
         var speed = Math.Round(Math.Clamp(InteractiveSpeedSlider.Value, 0.2, 2.5), 2);
         var intensity = Math.Round(Math.Clamp(InteractiveIntensitySlider.Value, 0.1, 2.0), 2);
         var cursorReactive = InteractiveCursorBox.IsChecked == true;
+        var difficulty = InteractiveDifficultyCombo.SelectedItem is GameDifficulty gd
+            ? gd
+            : _settings.InteractiveDifficulty;
 
         InteractiveSpeedValue.Text = $"{speed:0.0}x";
         InteractiveIntensityValue.Text = $"{intensity:0.0}x";
@@ -1002,8 +1021,9 @@ public partial class MainWindow : Window
         _settings.InteractiveSpeed = speed;
         _settings.InteractiveIntensity = intensity;
         _settings.InteractiveCursorReactive = cursorReactive;
+        _settings.InteractiveDifficulty = difficulty;
 
-        var payload = JsonSerializer.Serialize(new EffectParamsUpdate(speed, intensity, null, cursorReactive));
+        var payload = JsonSerializer.Serialize(new EffectParamsUpdate(speed, intensity, null, cursorReactive, difficulty));
         await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.UpdateEffectParams, payload));
     }
 

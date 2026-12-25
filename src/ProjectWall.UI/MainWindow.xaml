@@ -488,7 +488,12 @@
                                 </DockPanel>
                                 <Slider x:Name="InteractiveIntensitySlider" Minimum="0.1" Maximum="2.0" SmallChange="0.1" LargeChange="0.2" Value="1.0" ValueChanged="OnInteractiveSliderChanged" Margin="0,0,0,8" />
 
-                                <CheckBox x:Name="InteractiveCursorBox" Content="Cursor reactive" IsChecked="True" Checked="OnInteractiveCheckChanged" Unchecked="OnInteractiveCheckChanged" />
+                                <CheckBox x:Name="InteractiveCursorBox" Content="Cursor reactive" IsChecked="True" Checked="OnInteractiveCheckChanged" Unchecked="OnInteractiveCheckChanged" Margin="0,0,0,8" />
+
+                                <StackPanel x:Name="InteractiveDifficultyPanel" Visibility="Collapsed">
+                                    <TextBlock Text="DIFFICULTY" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="InteractiveDifficultyCombo" SelectionChanged="OnInteractiveDifficultyChanged" />
+                                </StackPanel>
                             </StackPanel>
 
                             <Button x:Name="DetailPrimaryBtn" Content="SET AS WALLPAPER" Style="{StaticResource PrimaryButtonStyle}" Click="OnDetailPrimaryClick" Margin="0,0,0,6" />
