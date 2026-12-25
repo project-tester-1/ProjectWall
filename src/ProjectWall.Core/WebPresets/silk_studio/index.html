@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silk Ribbon Studio</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000000; overflow: hidden;
+    font-family: 'Segoe UI', Consolas, sans-serif; user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  .dock {
+    position: fixed; top: 14px; left: 16px; z-index: 10;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    background: rgba(10, 12, 18, 0.82); backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px;
+    padding: 6px 10px; color: #e2e8f0; font-size: 11px;
+    opacity: 0.34; transition: opacity 0.22s ease;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  }
+  .dock:hover .bar, .bar.pinned { opacity: 0.96; }
+  .bar.collapsed { display: none; }
+  .btn {
+    background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+    border: 1px solid rgba(100, 116, 139, 0.45); border-radius: 6px;
+    padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+    transition: all 0.14s ease; white-space: nowrap;
+  }
+  .btn:hover { border-color: #38bdf8; color: #fff; }
+  .btn.on { background: rgba(56, 189, 248, 0.24); border-color: #38bdf8; color: #7dd3fc; }
+  .lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #cbd5e1; }
+  input[type=range] { width: 64px; accent-color: #38bdf8; cursor: pointer; }
+  input[type=color] {
+    width: 22px; height: 22px; padding: 0; border: 1px solid #475569;
+    border-radius: 4px; background: none; cursor: pointer;
+  }
+  .swatch {
+    width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.45);
+    cursor: pointer; transition: transform 0.12s ease;
+  }
+  .swatch:hover { transform: scale(1.18); }
+  .sep { width: 1px; height: 16px; background: rgba(148, 163, 184, 0.28); }
+  .mini-tab {
+    align-self: flex-start;
+    background: rgba(10, 12, 18, 0.72); color: #94a3b8;
+    border: 1px solid rgba(100, 116, 139, 0.35); border-radius: 999px;
+    padding: 2px 10px; font-size: 10px; font-weight: 700; cursor: pointer;
+    opacity: 0.35; transition: opacity 0.2s ease;
+  }
+  .mini-tab:hover { opacity: 1; color: #fff; border-color: #38bdf8; }
+</style>
+</head>
+<body>
+<div class="dock">
+  <div class="bar" id="bar">
+    <button class="btn" id="newBtn">New</button>
+    <button class="btn" id="undoBtn">Undo</button>
+    <button class="btn" id="redoBtn">Redo</button>
+    <div class="sep"></div>
+    <span class="lbl">Colors
+      <input type="color" id="col1" value="#38bdf8" title="Primary Strand Color">
+      <input type="color" id="col2" value="#a855f7" title="Secondary Blend Color">
+    </span>
+    <span class="swatch" data-c1="#38bdf8" data-c2="#a855f7" style="background:linear-gradient(135deg,#38bdf8,#a855f7);" title="Cobalt Violet"></span>
+    <span class="swatch" data-c1="#f43f5e" data-c2="#f59e0b" style="background:linear-gradient(135deg,#f43f5e,#f59e0b);" title="Crimson Amber"></span>
+    <span class="swatch" data-c1="#10b981" data-c2="#06b6d4" style="background:linear-gradient(135deg,#10b981,#06b6d4);" title="Emerald Cyan"></span>
+    <span class="swatch" data-c1="#e2e8f0" data-c2="#64748b" style="background:linear-gradient(135deg,#e2e8f0,#64748b);" title="Silver Silk"></span>
+    <div class="sep"></div>
+    <label class="lbl">Symmetry <input type="range" id="symRng" min="1" max="6" value="6"><span id="symVal">6x</span></label>
+    <button class="btn on" id="mirrorBtn">Mirror</button>
+    <button class="btn on" id="spiralBtn">Spiral</button>
+    <button class="btn on" id="autoBtn">Auto Weave</button>
+  </div>
+  <button class="mini-tab" id="hideBtn">SILK STUDIO</button>
+</div>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  'use strict';
+  const c = document.getElementById('c');
+  const ctx = c.getContext('2d');
+
+  let W = 1, H = 1;
+  function resize() {
+    const prev = (c.width > 1 && c.height > 1) ? ctx.getImageData(0, 0, c.width, c.height) : null;
+    W = c.width = Math.max(1, window.innerWidth);
+    H = c.height = Math.max(1, window.innerHeight);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+    if (prev) ctx.putImageData(prev, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Value-noise helpers for silky hair-strand modulation
+  function hash2(x, y) {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+  function vnoise(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy), b = hash2(ix + 1, iy);
+    const d = hash2(ix, iy + 1), e = hash2(ix + 1, iy + 1);
+    return a + (b - a) * ux + (d - a) * uy + (a - b - d + e) * ux * uy;
+  }
+
+  let sym = 6, mirror = true, spiral = true, autoWeave = true;
+  let col1 = '#38bdf8', col2 = '#a855f7';
+  const undoStack = [], redoStack = [];
+
+  function pushSnapshot() {
+    try {
+      undoStack.push(ctx.getImageData(0, 0, W, H));
+      if (undoStack.length > 14) undoStack.shift();
+      redoStack.length = 0;
+    } catch {}
+  }
+
+  const symRng = document.getElementById('symRng');
+  const symVal = document.getElementById('symVal');
+  symRng.oninput = () => { sym = Number(symRng.value); symVal.textContent = sym + 'x'; };
+
+  const mirrorBtn = document.getElementById('mirrorBtn');
+  mirrorBtn.onclick = () => { mirror = !mirror; mirrorBtn.classList.toggle('on', mirror); };
+
+  const spiralBtn = document.getElementById('spiralBtn');
+  spiralBtn.onclick = () => { spiral = !spiral; spiralBtn.classList.toggle('on', spiral); };
+
+  const autoBtn = document.getElementById('autoBtn');
+  autoBtn.onclick = () => { autoWeave = !autoWeave; autoBtn.classList.toggle('on', autoWeave); };
+
+  const col1El = document.getElementById('col1');
+  const col2El = document.getElementById('col2');
+  col1El.oninput = () => col1 = col1El.value;
+  col2El.oninput = () => col2 = col2El.value;
+  document.querySelectorAll('.swatch').forEach(sw => {
+    sw.onclick = () => {
+      col1 = sw.dataset.c1; col2 = sw.dataset.c2;
+      col1El.value = col1; col2El.value = col2;
+    };
+  });
+
+  document.getElementById('newBtn').onclick = () => {
+    pushSnapshot();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+  };
+  document.getElementById('undoBtn').onclick = () => {
+    if (!undoStack.length) return;
+    redoStack.push(ctx.getImageData(0, 0, W, H));
+    ctx.putImageData(undoStack.pop(), 0, 0);
+  };
+  document.getElementById('redoBtn').onclick = () => {
+    if (!redoStack.length) return;
+    undoStack.push(ctx.getImageData(0, 0, W, H));
+    ctx.putImageData(redoStack.pop(), 0, 0);
+  };
+
+  const bar = document.getElementById('bar');
+  document.getElementById('hideBtn').onclick = () => bar.classList.toggle('collapsed');
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  // Strand emitters
+  const STRANDS = 7;
+  let drawing = false;
+  let mx = W * 0.5, my = H * 0.5;
+  let lastUserStroke = 0;
+
+  const ribbon = Array.from({ length: STRANDS }, (_, i) => ({
+    x: W * 0.5, y: H * 0.5, px: W * 0.5, py: H * 0.5,
+    vx: 0, vy: 0, phase: i * 0.9
+  }));
+
+  function resetRibbon(x, y) {
+    for (let i = 0; i < STRANDS; i++) {
+      ribbon[i].x = ribbon[i].px = x;
+      ribbon[i].y = ribbon[i].py = y;
+      ribbon[i].vx = ribbon[i].vy = 0;
+    }
+  }
+
+  window.addEventListener('mousedown', e => {
+    if (e.target.closest('.dock')) return;
+    pushSnapshot();
+    drawing = true;
+    mx = e.clientX; my = e.clientY;
+    lastUserStroke = performance.now();
+    resetRibbon(mx, my);
+  });
+  window.addEventListener('mousemove', e => {
+    mx = e.clientX; my = e.clientY;
+    if (drawing) lastUserStroke = performance.now();
+  });
+  window.addEventListener('mouseup', () => { drawing = false; });
+
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault(); document.getElementById('undoBtn').click();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault(); document.getElementById('redoBtn').click();
+    }
+  });
+
+  function drawSymmetricSegment(x0, y0, x1, y1, colorStr, alpha, width) {
+    const cx = W * 0.5, cy = H * 0.5;
+    const dx0 = x0 - cx, dy0 = y0 - cy;
+    const dx1 = x1 - cx, dy1 = y1 - cy;
+
+    ctx.strokeStyle = colorStr;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+
+    for (let s = 0; s < sym; s++) {
+      const ang = (s / sym) * Math.PI * 2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const rx0 = cx + dx0 * ca - dy0 * sa;
+      const ry0 = cy + dx0 * sa + dy0 * ca;
+      const rx1 = cx + dx1 * ca - dy1 * sa;
+      const ry1 = cy + dx1 * sa + dy1 * ca;
+
+      ctx.beginPath();
+      ctx.moveTo(rx0, ry0);
+      ctx.lineTo(rx1, ry1);
+      ctx.stroke();
+
+      if (mirror) {
+        const mx0 = cx - (dx0 * ca + dy0 * sa);
+        const my0 = cy - (dx0 * sa - dy0 * ca);
+        const mx1 = cx - (dx1 * ca + dy1 * sa);
+        const my1 = cy - (dx1 * sa - dy1 * ca);
+        ctx.beginPath();
+        ctx.moveTo(mx0, my0);
+        ctx.lineTo(mx1, my1);
+        ctx.stroke();
+      }
+    }
+  }
+
+  let autoPhase = 0;
+  function stepStrands(targetX, targetY, t, alphaScale) {
+    const c1 = hexToRgb(col1), c2 = hexToRgb(col2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+
+    for (let i = 0; i < STRANDS; i++) {
+      const st = ribbon[i];
+      st.px = st.x;
+      st.py = st.y;
+
+      const nv = vnoise(st.x * 0.008 + t * 0.4, st.y * 0.008 + st.phase) * Math.PI * 4;
+      const nForce = 1.65;
+      let ax = (targetX - st.x) * 0.085 + Math.cos(nv) * nForce;
+      let ay = (targetY - st.y) * 0.085 + Math.sin(nv) * nForce;
+
+      if (spiral) {
+        const cx = W * 0.5 - st.x, cy = H * 0.5 - st.y;
+        const d = Math.hypot(cx, cy) + 1;
+        // Subtle inward + tangential curl
+        ax += (cx / d) * 0.42 - (cy / d) * 0.48;
+        ay += (cy / d) * 0.42 + (cx / d) * 0.48;
+      }
+
+      st.vx = (st.vx + ax) * 0.84;
+      st.vy = (st.vy + ay) * 0.84;
+      st.x += st.vx;
+      st.y += st.vy;
+
+      const mix = 0.5 + 0.5 * Math.sin(t * 0.9 + i * 0.55);
+      const r = Math.round(c1[0] + (c2[0] - c1[0]) * mix);
+      const g = Math.round(c1[1] + (c2[1] - c1[1]) * mix);
+      const b = Math.round(c1[2] + (c2[2] - c1[2]) * mix);
+      const rgb = `rgb(${r},${g},${b})`;
+
+      drawSymmetricSegment(st.px, st.py, st.x, st.y, rgb, 0.125 * alphaScale, 1.55);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // Seed luminous opening silk mandala
+  resetRibbon(W * 0.65, H * 0.38);
+  for (let k = 0; k < 42; k++) {
+    autoPhase += 0.08;
+    const ax = W * 0.5 + Math.cos(autoPhase * 1.1) * Math.min(W, H) * 0.24 * Math.sin(autoPhase * 0.4);
+    const ay = H * 0.5 + Math.sin(autoPhase * 1.4) * Math.min(W, H) * 0.22;
+    stepStrands(ax, ay, k * 0.04, 0.9);
+  }
+
+  let frameCount = 0;
+  function loop(now) {
+    frameCount++;
+    const t = now * 0.001;
+
+    if (drawing) {
+      stepStrands(mx, my, t, 1.15);
+    } else if (autoWeave && now - lastUserStroke > 2200) {
+      // Gentle slow fade to prevent infinite whiteout during ambient auto-weave
+      if ((frameCount % 6) === 0) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.025)';
+        ctx.fillRect(0, 0, W, H);
+      }
+      autoPhase += 0.022;
+      const rad = Math.min(W, H) * (0.14 + 0.16 * Math.sin(autoPhase * 0.37));
+      const ax = W * 0.5 + Math.cos(autoPhase * 1.25) * rad;
+      const ay = H * 0.5 + Math.sin(autoPhase * 1.65) * rad;
+      stepStrands(ax, ay, t, 0.58);
+    }
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
