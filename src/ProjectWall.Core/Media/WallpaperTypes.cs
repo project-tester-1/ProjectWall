@@ -72,11 +72,27 @@ public static class InteractivePresets
         new InteractivePreset(
             Id: "retro_arcade",
             Name: "Retro Arcade",
-            Description: "Playable pixel-art space shooter with alien formation, lasers, and live 1UP score.",
+            Description: "Playable pixel-art space shooter with progressive levels, alien formations, lasers, and live 1UP score.",
             ShaderKey: "retro_arcade",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,
-            DefaultAccentHex: "#F43F5E")
+            DefaultAccentHex: "#F43F5E"),
+        new InteractivePreset(
+            Id: "white_dragon",
+            Name: "White Dragon",
+            Description: "Articulated white serpentine dragon on pure black that glides smoothly after your cursor.",
+            ShaderKey: "white_dragon",
+            DefaultSpeed: 1.0f,
+            DefaultIntensity: 1.0f,
+            DefaultAccentHex: "#E2E8F0"),
+        new InteractivePreset(
+            Id: "quantum_vortex",
+            Name: "Quantum Vortex",
+            Description: "Swirling logarithmic plasma vortex attracted to your cursor with click shockwaves.",
+            ShaderKey: "quantum_vortex",
+            DefaultSpeed: 1.0f,
+            DefaultIntensity: 1.0f,
+            DefaultAccentHex: "#38BDF8")
     ];
 
     public static InteractivePreset? FindById(string? id)

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Origami Crystal Mesh</title>
+<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#0a0d18;overflow:hidden;}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+let W = c.width = innerWidth, H = c.height = innerHeight;
+const STEP = 72;
+let cols = 0, rows = 0, pts = [];
+function init() {
+  W = c.width = innerWidth; H = c.height = innerHeight;
+  cols = Math.ceil(W / STEP) + 2; rows = Math.ceil(H / STEP) + 2; pts = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    pts.push({ bx: (x - 0.5) * STEP + (Math.random()-0.5)*28, by: (y - 0.5) * STEP + (Math.random()-0.5)*28, ph: Math.random()*6.28 });
+  }
+}
+onresize = init; init();
+
+let mx = W/2, my = H/2, pulse = 0;
+onmousemove = e => { mx = e.clientX; my = e.clientY; };
+onmousedown = () => { pulse = 1.0; };
+
+let t = 0;
+function loop() {
+  t += 0.025; pulse *= 0.94;
+  ctx.clearRect(0, 0, W, H);
+  const cur = pts.map(p => {
+    const dx = p.bx - mx, dy = p.by - my, d = Math.hypot(dx, dy);
+    const push = Math.exp(-d * d / 26000) * (18 + pulse * 36);
+    return { x: p.bx + Math.sin(t + p.ph) * 6 + (dx / (d + 1)) * push, y: p.by + Math.cos(t + p.ph) * 6 + (dy / (d + 1)) * push };
+  });
+
+  for (let y = 0; y < rows - 1; y++) {
+    for (let x = 0; x < cols - 1; x++) {
+      const a = cur[y*cols + x], b = cur[y*cols + x + 1], d = cur[(y+1)*cols + x], e = cur[(y+1)*cols + x + 1];
+      drawTri(a, b, e);
+      drawTri(a, e, d);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+function drawTri(p1, p2, p3) {
+  const cx = (p1.x + p2.x + p3.x) / 3, cy = (p1.y + p2.y + p3.y) / 3;
+  const dist = Math.hypot(cx - mx, cy - my);
+  const glow = Math.max(0, 1 - dist / 340);
+  const r = Math.round(16 + glow * 45), g = Math.round(24 + glow * 95), b = Math.round(48 + glow * 170);
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.strokeStyle = `rgba(56,189,248,${0.12 + glow * 0.45})`;
+  ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+}
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neon Brick Breaker</title>
+<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#060914;overflow:hidden;font-family:Consolas,monospace;}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+let W = c.width = innerWidth, H = c.height = innerHeight;
+let padX = W / 2, padW = 130, ball = { x: W/2, y: H*0.7, vx: 4.5, vy: -4.8 }, bricks = [], score = 0;
+
+function resetBricks() {
+  bricks = [];
+  const cols = 12, rows = 5, bw = (W * 0.76) / cols, ox = W * 0.12, oy = 70;
+  const colsArr = ['#f43f5e','#fb923c','#facc15','#22c55e','#38bdf8'];
+  for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+    bricks.push({ x: ox + col * bw + 4, y: oy + r * 28 + 4, w: bw - 8, h: 20, col: colsArr[r], alive: true });
+  }
+}
+onresize = () => { W = c.width = innerWidth; H = c.height = innerHeight; resetBricks(); };
+resetBricks();
+onmousemove = e => { padX = Math.max(padW/2, Math.min(W - padW/2, e.clientX)); };
+onmousedown = () => { ball.vy = -Math.abs(ball.vy); };
+
+function loop() {
+  ctx.fillStyle = 'rgba(6, 9, 20, 0.28)';
+  ctx.fillRect(0, 0, W, H);
+
+  ball.x += ball.vx; ball.y += ball.vy;
+  if (ball.x < 8 || ball.x > W - 8) ball.vx *= -1;
+  if (ball.y < 8) ball.vy *= -1;
+  const py = H - 72;
+  if (ball.y >= py - 8 && ball.y <= py + 12 && Math.abs(ball.x - padX) < padW / 2 + 8 && ball.vy > 0) {
+    ball.vy *= -1;
+    ball.vx = ((ball.x - padX) / (padW / 2)) * 6.5;
+  }
+  if (ball.y > H + 20) { ball.x = padX; ball.y = py - 16; ball.vy = -4.8; }
+
+  let anyAlive = false;
+  for (const b of bricks) {
+    if (!b.alive) continue;
+    anyAlive = true;
+    if (ball.x > b.x && ball.x < b.x + b.w && ball.y > b.y && ball.y < b.y + b.h) {
+      b.alive = false; ball.vy *= -1; score += 100;
+    } else {
+      ctx.fillStyle = b.col; ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+  }
+  if (!anyAlive) resetBricks();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(padX - padW / 2, py, padW, 12);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 14px Consolas';
+  ctx.fillText('SCORE ' + score, 24, 34);
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

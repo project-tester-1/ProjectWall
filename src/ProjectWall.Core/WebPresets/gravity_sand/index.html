@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gravity Sand Sandbox</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#06080f;overflow:hidden;font-family:Consolas,monospace;user-select:none;}
+  .hud{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;background:#0f172a;border:2px solid #334155;padding:6px 10px;z-index:10;}
+  .btn{background:#1e293b;color:#f8fafc;border:1px solid #475569;padding:4px 10px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:bold;}
+  .btn.active{border-color:#facc15;background:#2563eb;}
+  canvas{width:100%;height:100%;image-rendering:pixelated;display:block;}
+</style>
+</head>
+<body>
+<div class="hud">
+  <button class="btn active" data-el="1">SAND</button>
+  <button class="btn" data-el="2">WATER</button>
+  <button class="btn" data-el="3">FIRE</button>
+  <button class="btn" data-el="4">STONE</button>
+  <button class="btn" id="clrBtn">CLEAR</button>
+</div>
+<canvas id="c"></canvas>
+<script>
+const S = 4, W = Math.floor(innerWidth / S), H = Math.floor(innerHeight / S);
+const c = document.getElementById('c'); c.width = W; c.height = H;
+const ctx = c.getContext('2d'), img = ctx.createImageData(W, H), grid = new Uint8Array(W * H);
+let el = 1, down = false, mx = W >> 1, my = H >> 2;
+
+document.querySelectorAll('.btn[data-el]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.btn[data-el]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); el = +b.dataset.el;
+});
+document.getElementById('clrBtn').onclick = () => grid.fill(0);
+
+onmousedown = e => { down = true; mx = (e.clientX / S) | 0; my = (e.clientY / S) | 0; };
+onmouseup = () => down = false;
+onmousemove = e => { mx = (e.clientX / S) | 0; my = (e.clientY / S) | 0; };
+
+function paint() {
+  if (!down) return;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    if (dx*dx + dy*dy > 10) continue;
+    const x = mx + dx, y = my + dy;
+    if (x >= 0 && x < W && y >= 0 && y < H) grid[y * W + x] = el;
+  }
+}
+
+function step() {
+  paint();
+  for (let y = H - 2; y >= 0; y--) {
+    const dir = (y & 1) ? 1 : -1;
+    for (let i = 0; i < W; i++) {
+      const x = dir > 0 ? i : (W - 1 - i);
+      const idx = y * W + x, v = grid[idx];
+      if (v === 0 || v === 4) continue;
+      if (v === 3) {
+        if (Math.random() < 0.08) { grid[idx] = 0; continue; }
+        const ny = y - 1, nx = x + ((Math.random() * 3) | 0) - 1;
+        if (ny >= 0 && nx >= 0 && nx < W && grid[ny * W + nx] === 0) { grid[ny * W + nx] = 3; grid[idx] = 0; }
+        continue;
+      }
+      const below = (y + 1) * W + x;
+      if (grid[below] === 0 || (v === 1 && grid[below] === 2)) {
+        grid[idx] = grid[below]; grid[below] = v;
+      } else {
+        const s1 = Math.random() < 0.5 ? -1 : 1, nx = x + s1;
+        if (nx >= 0 && nx < W && grid[(y + 1) * W + nx] === 0) {
+          grid[(y + 1) * W + nx] = v; grid[idx] = 0;
+        } else if (v === 2 && nx >= 0 && nx < W && grid[y * W + nx] === 0) {
+          grid[y * W + nx] = 2; grid[idx] = 0;
+        }
+      }
+    }
+  }
+  const d = img.data;
+  for (let i = 0; i < grid.length; i++) {
+    const v = grid[i], o = i * 4;
+    if (v === 0) { d[o]=6; d[o+1]=8; d[o+2]=15; }
+    else if (v === 1) { d[o]=245; d[o+1]=198; d[o+2]=66; }
+    else if (v === 2) { d[o]=56; d[o+1]=189; d[o+2]=248; }
+    else if (v === 3) { d[o]=249; d[o+1]=115; d[o+2]=22; }
+    else { d[o]=100; d[o+1]=116; d[o+2]=139; }
+    d[o+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  requestAnimationFrame(step);
+}
+step();
+</script>
+</body>
+</html>

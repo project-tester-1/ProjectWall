@@ -25,6 +25,15 @@ internal sealed class ShaderEffectPresenter : IDisposable
         public float CursorReactive;
         public Vector4 AccentColor;
         public Vector4 CustomParams;
+        public Vector4 ExtraParams;
+        public Vector4 Dragon0;
+        public Vector4 Dragon1;
+        public Vector4 Dragon2;
+        public Vector4 Dragon3;
+        public Vector4 Dragon4;
+        public Vector4 Dragon5;
+        public Vector4 Dragon6;
+        public Vector4 Dragon7;
     }
 
     private const string FullscreenVertexShader = """
@@ -54,6 +63,8 @@ internal sealed class ShaderEffectPresenter : IDisposable
             float CursorReactive;
             float4 AccentColor;
             float4 CustomParams;
+            float4 ExtraParams;
+            float4 DragonJoints[8];
         };
 
         struct PSIn {
@@ -241,112 +252,117 @@ internal sealed class ShaderEffectPresenter : IDisposable
             """,
 
         ["liquid_aurora"] = CommonHeader + """
-            float noise2d(float2 p) {
-                float2 i = floor(p);
-                float2 f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-                float a = hash21(i);
-                float b = hash21(i + float2(1.0, 0.0));
-                float c = hash21(i + float2(0.0, 1.0));
-                float d = hash21(i + float2(1.0, 1.0));
-                return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+            float2x2 mm2(float a) {
+                float c = cos(a), s = sin(a);
+                return float2x2(c, s, -s, c);
             }
 
-            float fbmFluid(float2 p) {
-                float v = 0.0;
-                float a = 0.5;
-                float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+            float tri(float x) {
+                return clamp(abs(frac(x) - 0.5), 0.01, 0.49);
+            }
+
+            float2 tri2(float2 p) {
+                return float2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x)));
+            }
+
+            float auroraNoise(float2 p, float t) {
+                float z = 1.8;
+                float z2 = 2.5;
+                float rz = 0.0;
+                p = mul(mm2(p.x * 0.06), p);
+                float2 bp = p;
                 [unroll]
                 for (int i = 0; i < 4; i++) {
-                    v += a * noise2d(p);
-                    p = mul(rot, p) * 2.02 + float2(1.7, 9.2);
-                    a *= 0.5;
+                    float2 dg = tri2(bp * 1.85) * 0.75;
+                    dg = mul(mm2(t * 0.65), dg);
+                    p -= dg / z2;
+                    bp *= 1.3;
+                    z2 *= 0.45;
+                    z *= 0.42;
+                    p *= 1.21 + (rz - 1.0) * 0.02;
+                    rz += tri(p.x + tri(p.y)) * z;
+                    p = mul(float2x2(0.95534, 0.29552, -0.29552, 0.95534), p);
                 }
-                return v;
+                return clamp(1.0 / max(pow(rz * 24.0, 1.3), 1e-3), 0.0, 0.65);
             }
 
-            float liquidField(float2 p, float t, float2 cursor, float cursorReactive, float2 clickPt, float clickAge) {
-                float2 dCursor = p - cursor;
-                float cursorDist = length(dCursor);
-                float2 q = p;
+            float3 renderAuroraCurtains(float3 rd, float2 p, float2 cursor, float t, float cursorReactive) {
+                float3 col = float3(0.0, 0.0, 0.0);
+                float3 avgCol = float3(0.0, 0.0, 0.0);
 
-                if (cursorReactive > 0.5) {
-                    // Tight, localized fluid vortex + micro-ripple around cursor
-                    float influence = exp(-cursorDist * cursorDist * 65.0);
-                    float angle = influence * 2.1;
-                    float s = sin(angle);
-                    float c = cos(angle);
-                    float2 spun = float2(dCursor.x * c - dCursor.y * s, dCursor.x * s + dCursor.y * c);
-                    q = lerp(q, cursor + spun * (1.0 + influence * 0.35), influence);
+                [unroll]
+                for (int i = 0; i < 16; i++) {
+                    float fi = (float)i;
+                    float of = 0.006 * hash21(p * 300.0 + fi) * smoothstep(0.0, 12.0, fi);
+                    float pt = ((0.8 + pow(fi, 1.38) * 0.002) - rd.y * 0.15) / (rd.y * 2.0 + 0.45);
+                    pt -= of;
+                    float3 bpos = pt * rd + float3(0.0, 0.0, t * 0.12);
+                    float2 p2 = bpos.xz * 0.85;
+
+                    if (cursorReactive > 0.5) {
+                        float2 dCur = p - cursor;
+                        float cDist = length(dCur);
+                        float swirl = exp(-cDist * cDist * 58.0);
+                        p2 += float2(-dCur.y, dCur.x) * swirl * 1.45;
+                    }
+
+                    float rzt = auroraNoise(p2, t);
+                    float3 c = sin(1.0 - float3(2.15, -0.5, 1.2) + fi * 0.065) * 0.5 + 0.5;
+                    c = lerp(c, AccentColor.rgb, 0.28);
+                    avgCol = lerp(avgCol, c * rzt, 0.5);
+                    col += avgCol * exp2(-fi * 0.075 - 2.2) * smoothstep(0.0, 4.0, fi);
                 }
 
-                float2 warp1 = float2(
-                    fbmFluid(q * 1.45 + float2(t * 0.28, -t * 0.21)),
-                    fbmFluid(q * 1.45 + float2(-t * 0.24, t * 0.31) + float2(5.2, 1.3)));
-                float2 warp2 = float2(
-                    fbmFluid(q * 1.9 + warp1 * 2.3 + float2(t * 0.35, 1.7)),
-                    fbmFluid(q * 1.9 + warp1 * 2.3 + float2(-t * 0.29, 8.4)));
-
-                float h = fbmFluid(q * 1.7 + warp2 * 2.1 - float2(0.0, t * 0.18));
-
-                if (cursorReactive > 0.5) {
-                    float microRipple = sin(cursorDist * 48.0 - t * 7.5) * exp(-cursorDist * 18.0) * 0.085;
-                    h += microRipple;
-                }
-
-                float clickDist = length(p - clickPt);
-                float clickWave = sin((clickDist - clickAge * 0.55) * 34.0)
-                                * exp(-abs(clickDist - clickAge * 0.55) * 16.0)
-                                * exp(-clickAge * 2.2) * 0.14;
-                return h + clickWave;
+                col *= clamp(rd.y * 10.0 + 0.45, 0.0, 1.25);
+                return col * 2.1;
             }
 
             float4 main(PSIn input) : SV_TARGET {
                 float aspect = Resolution.x / max(Resolution.y, 1.0);
-                float2 p = (input.uv - 0.5) * float2(aspect, 1.0);
+                float2 uv = input.uv;
+                float2 p = (uv - 0.5) * float2(aspect, 1.0);
                 float2 cursor = (Mouse.xy - 0.5) * float2(aspect, 1.0);
                 float2 clickPt = (Mouse.zw - 0.5) * float2(aspect, 1.0);
-                float t = Time * Speed * 0.65;
+                float t = Time * Speed * 0.55;
 
-                float eps = 0.004;
-                float h0 = liquidField(p, t, cursor, CursorReactive, clickPt, ClickAge);
-                float hx = liquidField(p + float2(eps, 0.0), t, cursor, CursorReactive, clickPt, ClickAge);
-                float hy = liquidField(p + float2(0.0, eps), t, cursor, CursorReactive, clickPt, ClickAge);
-
-                float3 normal = normalize(float3((h0 - hx) * 14.0, (h0 - hy) * 14.0, 1.0));
-                float3 viewDir = float3(0.0, 0.0, 1.0);
-                float fresnel = pow(1.0 - saturate(dot(normal, viewDir)), 2.2);
-
-                // Iridescent fluid palette driven by AccentColor + deep ocean + aurora mint
-                float3 deepBase = float3(0.02, 0.04, 0.11);
-                float3 midFluid = lerp(AccentColor.rgb * 0.85, float3(0.08, 0.72, 0.64), smoothstep(0.25, 0.78, h0));
-                float3 crestCol = lerp(midFluid, float3(0.75, 0.92, 1.0), smoothstep(0.58, 0.92, h0));
-
-                float3 lightDir = normalize(float3(0.35, -0.45, 0.82));
-                if (CursorReactive > 0.5) {
-                    float2 toCur = cursor - p;
-                    float curPull = exp(-dot(toCur, toCur) * 28.0);
-                    lightDir = normalize(lerp(lightDir, normalize(float3(toCur, 0.35)), curPull * 0.75));
+                // Night sky base + pinpoint stars
+                float3 bg = lerp(float3(0.015, 0.025, 0.065), float3(0.005, 0.008, 0.022), saturate(1.0 - uv.y * 1.4));
+                float2 starUv = uv * float2(aspect * 75.0, 75.0);
+                float2 sid = floor(starUv);
+                float sr = hash21(sid);
+                if (sr > 0.965 && uv.y < 0.65) {
+                    float d = length(frac(starUv) - 0.5);
+                    bg += float3(0.75, 0.88, 1.0) * smoothstep(0.18, 0.02, d) * (0.5 + 0.5 * sin(t * 3.0 + sr * 40.0)) * 0.6;
                 }
 
-                float3 halfVec = normalize(lightDir + viewDir);
-                float spec = pow(saturate(dot(normal, halfVec)), 36.0) * 0.85;
-                float diff = saturate(dot(normal, lightDir)) * 0.65 + 0.35;
+                float horizon = 0.64;
+                float3 col = bg;
 
-                float3 col = lerp(deepBase, crestCol * diff, smoothstep(0.18, 0.82, h0));
-                col += midFluid * fresnel * 0.55 * Intensity;
-                col += float3(0.88, 0.96, 1.0) * spec * Intensity;
+                if (uv.y < horizon) {
+                    float3 rd = normalize(float3(p.x, (horizon - uv.y) * 1.15 + 0.12, 1.0));
+                    col += renderAuroraCurtains(rd, p, cursor, t, CursorReactive) * Intensity;
+                } else {
+                    // Liquid mirror reflection below horizon with fluid ripple + click wave
+                    float waterDepth = (uv.y - horizon) / max(1.0 - horizon, 0.01);
+                    float2 wp = float2(p.x, (uv.y - horizon) * 1.15 + 0.12);
+                    float ripple = sin(wp.y * 55.0 - t * 3.2 + sin(wp.x * 12.0 + t) * 1.8) * 0.018 * (0.3 + waterDepth);
 
-                // Tight, qualitative cursor glint & micro-meniscus
+                    float clickDist = length(p - clickPt);
+                    ripple += sin((clickDist - ClickAge * 0.55) * 38.0) * exp(-abs(clickDist - ClickAge * 0.55) * 18.0) * exp(-ClickAge * 2.2) * 0.03;
+
+                    float3 rdRefl = normalize(float3(p.x + ripple * 0.7, wp.y + ripple, 1.0));
+                    float3 refl = renderAuroraCurtains(rdRefl, p, cursor, t, CursorReactive) * Intensity;
+                    col = lerp(float3(0.01, 0.025, 0.06), refl * 0.78, 0.82);
+                }
+
+                // Tight, qualitative cursor aurora spark
                 if (CursorReactive > 0.5) {
-                    float2 dCursor = p - cursor;
-                    float cursorDist = length(dCursor);
-                    float core = exp(-cursorDist * 42.0);
-                    float ring = exp(-pow((cursorDist - 0.045) * 52.0, 2.0));
-                    float crossSpark = exp(-abs(dCursor.x) * 95.0) * exp(-abs(dCursor.y) * 24.0)
-                                     + exp(-abs(dCursor.y) * 95.0) * exp(-abs(dCursor.x) * 24.0);
-                    float3 glintCol = lerp(AccentColor.rgb, float3(0.95, 0.98, 1.0), 0.7);
-                    col += glintCol * (core * 0.75 + ring * 0.40 + crossSpark * 0.45) * Intensity;
+                    float2 dCur = p - cursor;
+                    float cDist = length(dCur);
+                    float core = exp(-cDist * 45.0);
+                    float ring = exp(-pow((cDist - 0.038) * 58.0, 2.0));
+                    float3 glint = lerp(float3(0.20, 0.95, 0.78), AccentColor.rgb, 0.45);
+                    col += glint * (core * 0.75 + ring * 0.35) * Intensity;
                 }
 
                 return float4(saturate(col), 1.0);
@@ -580,14 +596,22 @@ internal sealed class ShaderEffectPresenter : IDisposable
                     col += float3(1.0, 0.25, 0.25) * sampleDigit3x5(hiDigits[hd], huv);
                 }
 
-                // Alien sprites in upper formation (y=0.18..0.34)
+                // Level indicator (top-right: LVL XX)
+                int level = max(1, (int)ExtraParams.x);
+                int lvTens = (level / 10) % 10;
+                int lvOnes = level % 10;
+                col += float3(0.98, 0.80, 0.08) * sampleDigit3x5(lvTens, (uv - float2(0.88, 0.055)) / float2(0.009, 0.022));
+                col += float3(0.98, 0.80, 0.08) * sampleDigit3x5(lvOnes, (uv - float2(0.892, 0.055)) / float2(0.009, 0.022));
+
+                // Alien sprites in upper formation (level-based patterns + sway)
                 int bossRows[8] = { 24, 60, 126, 219, 255, 90, 165, 66 };
                 int butterflyRows[8] = { 36, 126, 219, 255, 255, 126, 36, 66 };
                 int beeRows[8] = { 24, 60, 126, 255, 219, 126, 36, 66 };
                 int shipRows[8] = { 24, 24, 60, 60, 126, 255, 219, 129 };
 
                 int aliveMask = (int)CustomParams.z;
-                float sway = sin(t * 1.4) * 0.018;
+                int pattern = (level - 1) % 4;
+                float sway = sin(t * (1.0 + (level - 1) * 0.2)) * 0.045;
 
                 for (int i = 0; i < 22; i++) {
                     if (((aliveMask >> i) & 1) == 0) continue;
@@ -596,17 +620,22 @@ internal sealed class ShaderEffectPresenter : IDisposable
                     float3 alienCol;
                     int sprite[8];
                     if (i < 4) {
-                        pos = float2(0.41 + i * 0.06 + sway, 0.18);
+                        float yOff = (pattern == 2) ? 0.16 + abs((float)i - 1.5) * 0.02 : 0.18;
+                        pos = float2(0.41 + i * 0.06 + sway, yOff);
                         alienCol = float3(0.22, 0.88, 0.55);
                         sprite = bossRows;
                     } else if (i < 12) {
                         int c = i - 4;
-                        pos = float2(0.31 + c * 0.054 + sway, 0.26);
+                        float yOff = (pattern == 1) ? 0.23 + abs((float)c - 3.5) * 0.016
+                                   : (pattern == 2) ? 0.28 - abs((float)c - 3.5) * 0.012
+                                   : 0.26;
+                        pos = float2(0.31 + c * 0.054 + sway, yOff);
                         alienCol = float3(0.96, 0.22, 0.30);
                         sprite = butterflyRows;
                     } else {
                         int b = i - 12;
-                        pos = float2(0.26 + b * 0.053 + sway, 0.34);
+                        float yOff = (pattern == 3) ? 0.32 + ((b % 2) * 0.03) : 0.34;
+                        pos = float2(0.26 + b * 0.053 + sway, yOff);
                         alienCol = float3(0.24, 0.56, 1.0);
                         sprite = beeRows;
                     }
@@ -641,6 +670,122 @@ internal sealed class ShaderEffectPresenter : IDisposable
                     if (sampleSprite8x8(shipRows, ruv) > 0.5)
                         col = float3(0.95, 0.95, 0.98);
                 }
+
+                return float4(saturate(col), 1.0);
+            }
+            """,
+
+        ["white_dragon"] = CommonHeader + """
+            float distSeg(float2 p, float2 a, float2 b, out float tSeg) {
+                float2 pa = p - a, ba = b - a;
+                tSeg = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+                return length(pa - ba * tSeg);
+            }
+
+            float4 main(PSIn input) : SV_TARGET {
+                float aspect = Resolution.x / max(Resolution.y, 1.0);
+                float2 p = (input.uv - 0.5) * float2(aspect, 1.0);
+                float3 col = float3(0.0, 0.0, 0.0);
+
+                float2 joints[16];
+                [unroll]
+                for (int k = 0; k < 8; k++) {
+                    joints[k * 2] = DragonJoints[k].xy;
+                    joints[k * 2 + 1] = DragonJoints[k].zw;
+                }
+
+                float minD = 10.0;
+                float bestU = 0.0;
+                float bodyMask = 0.0;
+                float spineGlow = 0.0;
+
+                [unroll]
+                for (int i = 0; i < 15; i++) {
+                    float tSeg;
+                    float d = distSeg(p, joints[i], joints[i + 1], tSeg);
+                    float u = (i + tSeg) / 15.0;
+                    float radius = lerp(0.025, 0.0035, pow(u, 0.85)) * (1.0 + 0.12 * sin(u * 26.0));
+                    float segMask = smoothstep(radius, radius - 0.0035, d);
+                    bodyMask = max(bodyMask, segMask);
+                    spineGlow = max(spineGlow, exp(-d / max(radius * 0.45, 0.002)) * (1.0 - u * 0.55));
+                    if (d < minD) { minD = d; bestU = u; }
+
+                    // Side fins / wings at shoulders (i=3) and hips (i=8)
+                    if (i == 3 || i == 8) {
+                        float2 dir = normalize(joints[i] - joints[i + 1] + 1e-4);
+                        float2 perp = float2(-dir.y, dir.x);
+                        float finLen = (i == 3) ? 0.068 : 0.044;
+                        float2 finA = joints[i] + perp * finLen - dir * 0.024;
+                        float2 finB = joints[i] - perp * finLen - dir * 0.024;
+                        float f1t, f2t;
+                        float dFin = min(distSeg(p, joints[i], finA, f1t), distSeg(p, joints[i], finB, f2t));
+                        bodyMask = max(bodyMask, smoothstep(0.007, 0.002, dFin) * 0.85);
+                    }
+                }
+
+                // Dragon head: snout, swept horns & whiskers
+                float2 head = joints[0];
+                float2 headDir = normalize(joints[0] - joints[1] + 1e-4);
+                float2 headPerp = float2(-headDir.y, headDir.x);
+                float2 snout = head + headDir * 0.026;
+                float ht;
+                float dHead = distSeg(p, head, snout, ht);
+                bodyMask = max(bodyMask, smoothstep(0.020, 0.015, dHead));
+
+                float h1t, h2t;
+                float dHornL = distSeg(p, head + headPerp * 0.012, head + headPerp * 0.032 - headDir * 0.048, h1t);
+                float dHornR = distSeg(p, head - headPerp * 0.012, head - headPerp * 0.032 - headDir * 0.048, h2t);
+                bodyMask = max(bodyMask, smoothstep(0.0055, 0.0015, min(dHornL, dHornR)));
+
+                // Subtle silver-white shading + crisp rim on pure black
+                float3 whiteBody = lerp(float3(0.76, 0.82, 0.90), float3(1.0, 1.0, 1.0), spineGlow * 0.7 + 0.3);
+                col = lerp(col, whiteBody * Intensity, bodyMask);
+                col += float3(0.85, 0.90, 0.98) * exp(-minD * 48.0) * 0.22 * Intensity;
+
+                // Glowing eyes
+                float dEyeL = length(p - (head + headDir * 0.010 + headPerp * 0.010));
+                float dEyeR = length(p - (head + headDir * 0.010 - headPerp * 0.010));
+                float eyeGlow = exp(-min(dEyeL, dEyeR) * 180.0);
+                col += AccentColor.rgb * eyeGlow * 1.4;
+
+                // Click frost-breath shockwave from snout
+                if (ClickAge < 1.5) {
+                    float dBreath = length(p - snout);
+                    float breath = exp(-abs(dBreath - ClickAge * 0.45) * 42.0) * exp(-ClickAge * 2.6);
+                    col += float3(0.92, 0.96, 1.0) * breath * 0.8 * Intensity;
+                }
+
+                return float4(saturate(col), 1.0);
+            }
+            """,
+
+        ["quantum_vortex"] = CommonHeader + """
+            float4 main(PSIn input) : SV_TARGET {
+                float aspect = Resolution.x / max(Resolution.y, 1.0);
+                float2 p = (input.uv - 0.5) * float2(aspect, 1.0);
+                float2 cursor = (Mouse.xy - 0.5) * float2(aspect, 1.0);
+                float2 clickPt = (Mouse.zw - 0.5) * float2(aspect, 1.0);
+                float t = Time * Speed * 0.85;
+
+                float2 center = CursorReactive > 0.5 ? cursor * 0.55 : float2(0.0, 0.0);
+                float2 d = p - center;
+                float r = length(d);
+                float a = atan2(d.y, d.x);
+
+                float spiral1 = sin(a * 5.0 - log(r + 0.04) * 9.0 + t * 2.4);
+                float spiral2 = cos(a * 3.0 + log(r + 0.05) * 6.0 - t * 1.7);
+                float arms = pow(saturate(0.5 + 0.5 * spiral1 * spiral2), 2.2) * exp(-r * 2.1);
+
+                float ring = exp(-pow((r - 0.16 - 0.03 * sin(t * 2.0)) * 22.0, 2.0));
+                float core = exp(-r * 16.0);
+
+                float3 col = float3(0.012, 0.018, 0.045);
+                col += lerp(AccentColor.rgb, float3(0.65, 0.35, 1.0), saturate(r * 1.8)) * arms * 1.15 * Intensity;
+                col += float3(0.85, 0.96, 1.0) * (ring * 0.45 + core * 0.85) * Intensity;
+
+                float dClick = length(p - clickPt);
+                float shock = exp(-abs(dClick - ClickAge * 0.65) * 36.0) * exp(-ClickAge * 2.5);
+                col += AccentColor.rgb * shock * 1.1 * Intensity;
 
                 return float4(saturate(col), 1.0);
             }
@@ -695,7 +840,9 @@ internal sealed class ShaderEffectPresenter : IDisposable
         string accentHex,
         bool cursorReactive,
         bool syncVBlank,
-        Vector4? customOverride = null)
+        Vector4? customOverride = null,
+        Vector4? extraParams = null,
+        ReadOnlySpan<Vector4> dragonJoints = default)
     {
         if (!_pixelShaders.TryGetValue(_activeShaderKey, out var pixelShader))
         {
@@ -716,7 +863,16 @@ internal sealed class ShaderEffectPresenter : IDisposable
             Intensity = Math.Clamp(intensity, 0.1f, 2.0f),
             CursorReactive = cursorReactive ? 1.0f : 0.0f,
             AccentColor = accent,
-            CustomParams = customOverride ?? new Vector4(now.Hour, now.Minute, now.Second, (float)_presenter.TargetWidth / Math.Max(1, _presenter.TargetHeight))
+            CustomParams = customOverride ?? new Vector4(now.Hour, now.Minute, now.Second, (float)_presenter.TargetWidth / Math.Max(1, _presenter.TargetHeight)),
+            ExtraParams = extraParams ?? Vector4.Zero,
+            Dragon0 = dragonJoints.Length > 0 ? dragonJoints[0] : Vector4.Zero,
+            Dragon1 = dragonJoints.Length > 1 ? dragonJoints[1] : Vector4.Zero,
+            Dragon2 = dragonJoints.Length > 2 ? dragonJoints[2] : Vector4.Zero,
+            Dragon3 = dragonJoints.Length > 3 ? dragonJoints[3] : Vector4.Zero,
+            Dragon4 = dragonJoints.Length > 4 ? dragonJoints[4] : Vector4.Zero,
+            Dragon5 = dragonJoints.Length > 5 ? dragonJoints[5] : Vector4.Zero,
+            Dragon6 = dragonJoints.Length > 6 ? dragonJoints[6] : Vector4.Zero,
+            Dragon7 = dragonJoints.Length > 7 ? dragonJoints[7] : Vector4.Zero
         };
 
         var ctx = _presenter.Context;

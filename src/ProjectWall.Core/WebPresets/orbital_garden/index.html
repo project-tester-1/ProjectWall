@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orbital Gravity Garden</title>
+<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#03050b;overflow:hidden;}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+let W = c.width = innerWidth, H = c.height = innerHeight;
+onresize = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
+
+const bodies = [];
+const cols = ['#38bdf8','#facc15','#a78bfa','#22c55e','#fb7185'];
+for (let i = 0; i < 14; i++) {
+  const r = 90 + i * 24, a = Math.random() * 6.28, v = Math.sqrt(3600 / r);
+  bodies.push({ x: W/2 + Math.cos(a)*r, y: H/2 + Math.sin(a)*r, vx: -Math.sin(a)*v, vy: Math.cos(a)*v, rad: 3 + (i % 4), col: cols[i % cols.length] });
+}
+let mx = W/2, my = H/2;
+onmousemove = e => { mx = e.clientX; my = e.clientY; };
+onmousedown = e => {
+  const dx = e.clientX - W/2, dy = e.clientY - H/2, r = Math.max(40, Math.hypot(dx, dy));
+  const v = Math.sqrt(3600 / r);
+  bodies.push({ x: e.clientX, y: e.clientY, vx: -dy/r*v, vy: dx/r*v, rad: 3 + Math.random()*4, col: cols[(Math.random()*cols.length)|0] });
+  if (bodies.length > 48) bodies.shift();
+};
+
+function loop() {
+  ctx.fillStyle = 'rgba(3,5,11,0.14)';
+  ctx.fillRect(0, 0, W, H);
+
+  const g = ctx.createRadialGradient(W/2, H/2, 2, W/2, H/2, 42);
+  g.addColorStop(0, '#fffbeb'); g.addColorStop(0.4, '#facc15'); g.addColorStop(1, 'transparent');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(W/2, H/2, 42, 0, Math.PI*2); ctx.fill();
+
+  for (const b of bodies) {
+    const dx = W/2 - b.x, dy = H/2 - b.y, d2 = Math.max(400, dx*dx + dy*dy), d = Math.sqrt(d2);
+    const f = 3600 / d2;
+    b.vx += (dx / d) * f * 0.16; b.vy += (dy / d) * f * 0.16;
+    const mdx = mx - b.x, mdy = my - b.y, md2 = Math.max(1800, mdx*mdx + mdy*mdy);
+    if (md2 < 45000) { b.vx += (mdx / Math.sqrt(md2)) * 0.08; b.vy += (mdy / Math.sqrt(md2)) * 0.08; }
+    b.x += b.vx; b.y += b.vy;
+    ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(b.x, b.y, b.rad, 0, Math.PI*2); ctx.fill();
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CyberDeck Tactical Case</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:#090b10; color:#e2e8f0; font-family:Consolas,monospace; overflow:hidden; user-select:none; }
+  body { display:flex; align-items:center; justify-content:center; flex-direction:column; background:radial-gradient(circle at 50% 40%, #141a29 0%, #07090e 80%); }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; font-size:12px; }
+  .btn { background:#172038; border:2px solid #3b82f6; color:#f8fafc; padding:6px 12px; cursor:pointer; font-family:inherit; font-weight:bold; }
+  .btn:hover { background:#2563eb; }
+  #case { position:relative; border:4px solid #334155; background:#0f172a; box-shadow:0 0 40px rgba(37,99,235,0.22); }
+  .cell { position:absolute; border:1px solid #1e293b; box-sizing:border-box; }
+  .item { position:absolute; box-sizing:border-box; border:2px solid #60a5fa; cursor:grab; display:flex; align-items:center; justify-content:center; flex-direction:column; font-size:11px; font-weight:bold; text-shadow:0 1px 2px #000; transition:box-shadow 0.1s; }
+  .item:hover { box-shadow:0 0 14px rgba(96,165,250,0.65); z-index:5; }
+  .item.held { opacity:0.88; cursor:grabbing; z-index:50; box-shadow:0 0 22px rgba(250,204,21,0.8); border-color:#facc15; }
+  .badge { font-size:9px; opacity:0.85; margin-top:2px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span>CYBERDECK CASE // CLICK TO PICK &amp; PLACE</span>
+    <button class="btn" id="rotBtn">ROTATE (R / RIGHT-CLICK)</button>
+    <button class="btn" id="sortBtn">AUTO-PACK</button>
+    <button class="btn" id="muteBtn">SFX: ON</button>
+  </div>
+  <div id="case"></div>
+<script>
+const COLS = 10, ROWS = 6, CELL = Math.min(72, Math.floor(Math.min(window.innerWidth * 0.78 / COLS, window.innerHeight * 0.72 / ROWS)));
+const caseEl = document.getElementById('case');
+caseEl.style.width = (COLS * CELL) + 'px';
+caseEl.style.height = (ROWS * CELL) + 'px';
+for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+  const c = document.createElement('div');
+  c.className = 'cell';
+  c.style.left = (x * CELL) + 'px'; c.style.top = (y * CELL) + 'px';
+  c.style.width = CELL + 'px'; c.style.height = CELL + 'px';
+  caseEl.appendChild(c);
+}
+
+let muted = false, audioCtx = null;
+function beep(freq, dur, type = 'triangle') {
+  if (muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch {}
+}
+
+const items = [
+  { id:1, name:'RAILGUN', sub:'4x2', w:4, h:2, x:0, y:0, color:'#1e3a8a', border:'#60a5fa' },
+  { id:2, name:'PLASMA', sub:'2x2', w:2, h:2, x:4, y:0, color:'#0f766e', border:'#2dd4bf' },
+  { id:3, name:'MED-GEL', sub:'1x2', w:1, h:2, x:6, y:0, color:'#166534', border:'#4ade80' },
+  { id:4, name:'CYBER-DECK', sub:'3x2', w:3, h:2, x:7, y:0, color:'#4c1d95', border:'#a78bfa' },
+  { id:5, name:'SIDEARM', sub:'3x2', w:3, h:2, x:0, y:2, color:'#334155', border:'#94a3b8' },
+  { id:6, name:'EMP CELL', sub:'2x1', w:2, h:1, x:3, y:2, color:'#854d0e', border:'#facc15' },
+  { id:7, name:'THERMITE', sub:'1x2', w:1, h:2, x:5, y:2, color:'#881337', border:'#fb7185' },
+  { id:8, name:'OPTIC', sub:'2x1', w:2, h:1, x:6, y:2, color:'#155e75', border:'#38bdf8' },
+  { id:9, name:'AMMO-X', sub:'2x2', w:2, h:2, x:8, y:2, color:'#7c2d12', border:'#fb923c' },
+  { id:10, name:'NANO-KIT', sub:'2x1', w:2, h:1, x:3, y:3, color:'#14532d', border:'#22c55e' }
+];
+
+let held = null, ghostX = 0, ghostY = 0;
+
+function canPlace(item, gx, gy) {
+  if (gx < 0 || gy < 0 || gx + item.w > COLS || gy + item.h > ROWS) return false;
+  for (const o of items) {
+    if (o === item || o === held) continue;
+    if (gx < o.x + o.w && gx + item.w > o.x && gy < o.y + o.h && gy + item.h > o.y) return false;
+  }
+  return true;
+}
+
+function render() {
+  caseEl.querySelectorAll('.item').forEach(e => e.remove());
+  for (const it of items) {
+    const el = document.createElement('div');
+    el.className = 'item' + (it === held ? ' held' : '');
+    el.style.left = ((it === held ? ghostX : it.x) * CELL + 2) + 'px';
+    el.style.top = ((it === held ? ghostY : it.y) * CELL + 2) + 'px';
+    el.style.width = (it.w * CELL - 4) + 'px';
+    el.style.height = (it.h * CELL - 4) + 'px';
+    el.style.background = it.color;
+    el.style.borderColor = it === held ? (canPlace(it, ghostX, ghostY) ? '#facc15' : '#f43f5e') : it.border;
+    el.innerHTML = `<span>${it.name}</span><span class="badge">${it.w}x${it.h}</span>`;
+    el.addEventListener('mousedown', ev => {
+      ev.stopPropagation();
+      if (ev.button === 2) { rotateHeldOr(it); return; }
+      if (!held) { held = it; ghostX = it.x; ghostY = it.y; beep(420, 0.06); render(); }
+      else if (held === it) { tryDrop(); }
+    });
+    caseEl.appendChild(el);
+  }
+}
+
+function tryDrop() {
+  if (!held) return;
+  if (canPlace(held, ghostX, ghostY)) {
+    held.x = ghostX; held.y = ghostY;
+    held = null; beep(240, 0.08, 'square'); render();
+  } else {
+    beep(110, 0.12, 'sawtooth');
+  }
+}
+
+function rotateHeldOr(target) {
+  const it = held || target;
+  if (!it) return;
+  const nw = it.h, nh = it.w;
+  const oldW = it.w, oldH = it.h;
+  it.w = nw; it.h = nh;
+  if (!held && !canPlace(it, it.x, it.y)) { it.w = oldW; it.h = oldH; beep(110, 0.1); return; }
+  beep(560, 0.05); render();
+}
+
+caseEl.addEventListener('mousemove', e => {
+  if (!held) return;
+  const r = caseEl.getBoundingClientRect();
+  ghostX = Math.max(0, Math.min(COLS - held.w, Math.floor((e.clientX - r.left) / CELL)));
+  ghostY = Math.max(0, Math.min(ROWS - held.h, Math.floor((e.clientY - r.top) / CELL)));
+  render();
+});
+caseEl.addEventListener('mousedown', () => { if (held) tryDrop(); });
+window.addEventListener('contextmenu', e => { e.preventDefault(); if (held) rotateHeldOr(held); });
+window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && held) rotateHeldOr(held); });
+document.getElementById('rotBtn').onclick = () => rotateHeldOr(held || items[0]);
+document.getElementById('muteBtn').onclick = () => { muted = !muted; document.getElementById('muteBtn').textContent = muted ? 'SFX: OFF' : 'SFX: ON'; };
+document.getElementById('sortBtn').onclick = () => {
+  held = null;
+  const sorted = [...items].sort((a,b) => (b.w*b.h) - (a.w*a.h));
+  items.forEach(i => { i.x = -99; i.y = -99; });
+  for (const it of sorted) {
+    outer: for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      if (canPlace(it, x, y)) { it.x = x; it.y = y; break outer; }
+    }
+  }
+  beep(660, 0.09); render();
+};
+render();
+</script>
+</body>
+</html>

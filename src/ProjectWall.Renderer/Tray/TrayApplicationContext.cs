@@ -45,6 +45,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ResourceWatchdog _watchdog;
     private readonly DesktopPhysicsWorld _physicsWorld;
     private readonly RetroArcadeState _retroArcade = new();
+    private readonly WhiteDragonState _whiteDragon = new();
     private DesktopColliderTracker? _colliderTracker;
     private DesktopMouseTracker? _mouseTracker;
     private DesktopWebInputForwarder? _webInputForwarder;
@@ -902,7 +903,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public string? ApplyWebWallpaper(string webId, int monitorIndex = -1)
     {
         _webWallpaperStore.Load();
-        var entry = _webWallpaperStore.FindById(webId);
+        var entry = _webWallpaperStore.FindById(webId) ?? BuiltInWebPresets.ResolveEntry(webId);
         if (entry is null || !Directory.Exists(entry.RootDir))
             return "Web wallpaper not found.";
 
@@ -1240,9 +1241,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     ? _mouseTracker.Sample()
                     : (X: 0.5f, Y: 0.5f, ClickX: 0.5f, ClickY: 0.5f, ClickAge: 10f, VelX: 0f, VelY: 0f);
 
-                System.Numerics.Vector4? customOverride = string.Equals(_activeShaderKey, "retro_arcade", StringComparison.OrdinalIgnoreCase)
-                    ? _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive)
-                    : null;
+                System.Numerics.Vector4? customOverride = null;
+                System.Numerics.Vector4? extraParams = null;
+                Span<System.Numerics.Vector4> dragonJoints = stackalloc System.Numerics.Vector4[8];
+                var hasDragon = false;
+
+                if (string.Equals(_activeShaderKey, "retro_arcade", StringComparison.OrdinalIgnoreCase))
+                {
+                    customOverride = _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive);
+                    extraParams = new System.Numerics.Vector4(_retroArcade.Level, 0f, 0f, 0f);
+                }
+                else if (string.Equals(_activeShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
+                {
+                    var aspect = _outputs.Count > 0
+                        ? (float)_outputs[0].Presenter.TargetWidth / Math.Max(1, _outputs[0].Presenter.TargetHeight)
+                        : 16f / 9f;
+                    _whiteDragon.Step(interactiveDt, aspect, mouse.X, mouse.Y, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, dragonJoints);
+                    hasDragon = true;
+                }
 
                 var presentedFirst = false;
                 for (var i = 0; i < _shaderPresenters.Count; i++)
@@ -1262,7 +1278,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
                             _settings.InteractiveAccentHex,
                             _settings.InteractiveCursorReactive,
                             syncVBlank: !presentedFirst,
-                            customOverride: customOverride);
+                            customOverride: customOverride,
+                            extraParams: extraParams,
+                            dragonJoints: hasDragon ? dragonJoints : default);
                         presentedFirst = true;
                     }
                 }

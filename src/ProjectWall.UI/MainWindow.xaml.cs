@@ -871,13 +871,51 @@ public partial class MainWindow : Window
                     })
                 : [];
 
+            var builtInWebCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Web or MediaTypeFilter.LiveGroup or MediaTypeFilter.TurboGroup)
+                ? BuiltInWebPresets.All
+                    .Where(p => string.IsNullOrEmpty(query) || p.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .Select(p =>
+                    {
+                        var cardId = $"web:{p.Id}";
+                        var isSelected = _selectedIds.Contains(cardId);
+                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v1.png");
+                        var thumb = LoadThumbnail(previewPath, false);
+                        return new LibraryCardView(
+                            IsFolder: false,
+                            IsInteractive: false,
+                            IsDynamic: false,
+                            Id: cardId,
+                            DisplayName: p.Name,
+                            StoredPath: string.Empty,
+                            IsVideo: false,
+                            FileSizeBytes: 0,
+                            ImportedAtUtc: DateTimeOffset.UtcNow,
+                            TypeAndResolution: "Interactive • HTML5",
+                            SizeText: "Built-in",
+                            ValidationText: "INTERACTIVE",
+                            SizeAndValidation: "HTML5 • INTERACTIVE",
+                            ScanTooltip: p.Description,
+                            PrimaryActionText: "Set as Wallpaper",
+                            PlaceholderLabel: string.Empty,
+                            FolderHeroVisibility: Visibility.Collapsed,
+                            FolderCountText: string.Empty,
+                            PreviewMenuVisibility: Visibility.Collapsed,
+                            MakeDynamicVisibility: Visibility.Collapsed,
+                            DynamicBadgeVisibility: Visibility.Collapsed,
+                            ScanDotBrush: (Brush)FindResource("GoldBrush"),
+                            CardBorderBrush: isSelected ? accentBrush : borderBrush,
+                            CardBackground: isSelected ? selectedBrush : cardBrush,
+                            Thumbnail: thumb);
+                    })
+                : [];
+
             var looseCards = _libraryStore.Entries
                 .Where(e => string.IsNullOrWhiteSpace(e.FolderName))
                 .Where(MatchesFilter)
                 .Where(e => string.IsNullOrEmpty(query) || e.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .Select(e => CreateFileCard(e, borderBrush, accentBrush, cardBrush, selectedBrush, successBrush, warningBrush, errorBrush));
 
-            cards = SortCards(folderCards).Concat(dynamicCards).Concat(webCards).Concat(interactiveCards).Concat(SortCards(looseCards)).ToList();
+            cards = SortCards(folderCards).Concat(dynamicCards).Concat(webCards).Concat(builtInWebCards).Concat(interactiveCards).Concat(SortCards(looseCards)).ToList();
         }
 
         LibraryGridControl.ItemsSource = _isListView ? null : cards;
@@ -1177,6 +1215,8 @@ public partial class MainWindow : Window
             string? path = null;
             if (card.IsInteractive)
                 path = $"interactive:{card.Id}";
+            else if (card.Id.StartsWith("web:preset_", StringComparison.OrdinalIgnoreCase))
+                path = $"interactive:{card.Id["web:".Length..]}";
             else if (card.Id.StartsWith("web:", StringComparison.Ordinal))
                 path = _webWallpaperStore.FindById(card.Id["web:".Length..])?.PreviewImagePath;
             else if (card.IsVideo)
@@ -1862,6 +1902,9 @@ public partial class MainWindow : Window
             FooterMessageText.Text = $"Removed dynamic scene \"{card.DisplayName}\".";
             return;
         }
+
+        if (card.Id.StartsWith("web:preset_", StringComparison.OrdinalIgnoreCase))
+            return;
 
         if (card.Id.StartsWith("web:", StringComparison.Ordinal))
         {

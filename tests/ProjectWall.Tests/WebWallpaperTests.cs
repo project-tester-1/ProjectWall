@@ -1,6 +1,8 @@
 using ProjectWall.Core.Ipc;
+using ProjectWall.Core.Media;
 using ProjectWall.Core.Security;
 using ProjectWall.Core.Storage;
+using ProjectWall.Renderer.Rendering;
 using Xunit;
 
 namespace ProjectWall.Tests;
@@ -57,6 +59,29 @@ public class WebWallpaperTests : IDisposable
         Assert.True(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "0|abc123"), out _));
         Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "99|abc123"), out _));
         Assert.False(IpcProtocol.TryValidateRequest(new IpcRequest(IpcCommandType.ApplyWebWallpaper, "0|"), out _));
+    }
+
+    [Fact]
+    public void BuiltInWebPresetsAndNewInteractiveShadersResolve()
+    {
+        Assert.Equal(8, BuiltInWebPresets.All.Count);
+        foreach (var preset in BuiltInWebPresets.All)
+        {
+            var entry = BuiltInWebPresets.ResolveEntry(preset.Id);
+            Assert.NotNull(entry);
+            Assert.True(File.Exists(Path.Combine(entry!.RootDir, entry.EntryFile)));
+        }
+
+        Assert.NotNull(InteractivePresets.FindById("white_dragon"));
+        Assert.NotNull(InteractivePresets.FindById("quantum_vortex"));
+
+        var dragon = new WhiteDragonState();
+        Span<System.Numerics.Vector4> joints = stackalloc System.Numerics.Vector4[8];
+        dragon.Step(0.016f, 16f / 9f, 0.7f, 0.4f, 1.0f, true, joints);
+        Assert.False(float.IsNaN(joints[0].X));
+
+        var arcade = new RetroArcadeState();
+        Assert.Equal(1, arcade.Level);
     }
 
     public void Dispose()

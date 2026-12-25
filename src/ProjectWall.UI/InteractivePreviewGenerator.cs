@@ -37,6 +37,36 @@ internal static class InteractivePreviewGenerator
             case "retro_arcade":
                 DrawRetroArcade(pixels);
                 break;
+            case "white_dragon":
+                DrawWhiteDragon(pixels);
+                break;
+            case "quantum_vortex":
+                DrawQuantumVortex(pixels);
+                break;
+            case "preset_cyber_deck":
+                DrawCyberDeck(pixels);
+                break;
+            case "preset_fluid_ink":
+                DrawFluidInk(pixels);
+                break;
+            case "preset_zen_pond":
+                DrawZenPond(pixels);
+                break;
+            case "preset_synth_pad":
+                DrawSynthPad(pixels);
+                break;
+            case "preset_gravity_sand":
+                DrawGravitySand(pixels);
+                break;
+            case "preset_orbital_garden":
+                DrawOrbitalGarden(pixels);
+                break;
+            case "preset_origami_mesh":
+                DrawOrigamiMesh(pixels);
+                break;
+            case "preset_arcade_pinball":
+                DrawArcadePinball(pixels);
+                break;
             default:
                 FillRect(pixels, 0, 0, Width, Height, 15, 23, 42);
                 break;
@@ -185,6 +215,111 @@ internal static class InteractivePreviewGenerator
         DrawLine(p, 120, 82, 120, 108, 250, 204, 21);
         FillRect(p, 112, 112, 16, 8, 248, 250, 252);
         FillRect(p, 118, 106, 4, 6, 244, 63, 94);
+    }
+
+    private static void DrawWhiteDragon(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
+        for (var i = 0; i < 16; i++)
+        {
+            var t = i / 15.0;
+            var x = (int)(185 - i * 9);
+            var y = (int)(68 + Math.Sin(i * 0.55) * 24);
+            var r = Math.Max(2, (int)(9 - t * 6));
+            DrawGlowDot(p, x, y, r, 235, 242, 255);
+        }
+        DrawGlowDot(p, 189, 66, 3, 56, 189, 248);
+    }
+
+    private static void DrawQuantumVortex(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 4, 7, 18);
+        for (var i = 0; i < 180; i++)
+        {
+            var a = i * 0.25;
+            var r = 6 + i * 0.38;
+            var x = (int)(Width / 2 + Math.Cos(a) * r);
+            var y = (int)(Height / 2 + Math.Sin(a) * r * 0.68);
+            DrawGlowDot(p, x, y, 4, 56, 189, 248);
+        }
+        DrawGlowDot(p, Width / 2, Height / 2, 12, 224, 242, 254);
+    }
+
+    private static void DrawCyberDeck(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 10, 14, 24);
+        FillRect(p, 24, 20, 192, 95, 18, 26, 44);
+        FillRect(p, 30, 26, 72, 34, 30, 58, 138);
+        FillRect(p, 108, 26, 40, 34, 15, 118, 110);
+        FillRect(p, 154, 26, 56, 34, 76, 29, 149);
+        FillRect(p, 30, 66, 56, 40, 51, 65, 85);
+        FillRect(p, 92, 66, 42, 20, 133, 77, 14);
+        FillRect(p, 140, 66, 70, 40, 124, 45, 18);
+    }
+
+    private static void DrawFluidInk(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 5, 7, 14);
+        DrawGlowDot(p, 80, 66, 28, 56, 189, 248);
+        DrawGlowDot(p, 132, 54, 26, 167, 139, 250);
+        DrawGlowDot(p, 158, 86, 22, 244, 63, 94);
+    }
+
+    private static void DrawZenPond(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 4, 26, 38);
+        DrawGlowDot(p, 72, 52, 16, 22, 101, 52);
+        DrawGlowDot(p, 165, 88, 14, 22, 101, 52);
+        DrawGlowDot(p, 118, 66, 7, 249, 115, 22);
+        DrawGlowDot(p, 108, 70, 5, 255, 247, 237);
+    }
+
+    private static void DrawSynthPad(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 9, 8, 20);
+        for (var r = 0; r < 4; r++)
+            for (var c = 0; c < 8; c++)
+            {
+                var lit = (r + c) % 3 == 0;
+                FillRect(p, 28 + c * 23, 22 + r * 23, 18, 18, lit ? (byte)37 : (byte)26, lit ? (byte)99 : (byte)25, lit ? (byte)235 : (byte)54);
+            }
+    }
+
+    private static void DrawGravitySand(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 6, 8, 15);
+        for (var y = 85; y < Height; y++)
+            for (var x = 40; x < 140; x++)
+                if (x + y > 170) SetPixel(p, x, y, 245, 198, 66);
+        FillRect(p, 140, 102, 65, 33, 56, 189, 248);
+        DrawGlowDot(p, 90, 58, 10, 249, 115, 22);
+    }
+
+    private static void DrawOrbitalGarden(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 3, 5, 11);
+        DrawGlowDot(p, 120, 68, 14, 250, 204, 21);
+        DrawGlowDot(p, 72, 46, 5, 56, 189, 248);
+        DrawGlowDot(p, 174, 84, 6, 167, 139, 250);
+    }
+
+    private static void DrawOrigamiMesh(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 10, 13, 24);
+        for (var y = 0; y < Height; y += 34)
+            for (var x = 0; x < Width; x += 40)
+                DrawLine(p, x, y, x + 40, y + 34, 56, 189, 248);
+        DrawGlowDot(p, 120, 68, 22, 37, 99, 235);
+    }
+
+    private static void DrawArcadePinball(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 6, 9, 20);
+        for (var r = 0; r < 3; r++)
+            for (var c = 0; c < 8; c++)
+                FillRect(p, 24 + c * 24, 18 + r * 14, 20, 10, r == 0 ? (byte)244 : (byte)56, r == 1 ? (byte)204 : (byte)189, r == 2 ? (byte)248 : (byte)94);
+        FillRect(p, 92, 114, 56, 6, 56, 189, 248);
+        DrawGlowDot(p, 120, 82, 5, 250, 204, 21);
     }
 
     private static void DrawDigit(byte[] p, int x, int y, int d)
