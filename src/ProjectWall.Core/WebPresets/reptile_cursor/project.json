@@ -1,0 +1,8 @@
+{
+  "title": "Wireframe Reptile Cursor",
+  "description": "Crisp 1.5px white procedural skeletal reptile with 10 IK stepping legs, neck and 45 ribbed tail segments, and automatic random patrol after 5s idle.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Interactive", "Creature", "Minimal"]
+}

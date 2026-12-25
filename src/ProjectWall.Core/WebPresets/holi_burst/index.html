@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Holi Color Burst</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000000; overflow: hidden;
+    font-family: 'Segoe UI', Consolas, sans-serif; user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .hud {
+    position: fixed; top: 14px; right: 16px; z-index: 10;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  }
+  .toggle-btn {
+    background: rgba(12, 14, 22, 0.78); color: #cbd5e1;
+    border: 1px solid rgba(100, 116, 139, 0.45); border-radius: 999px;
+    padding: 4px 12px; font-size: 11px; font-weight: 600; cursor: pointer;
+    opacity: 0.32; transition: opacity 0.2s ease;
+  }
+  .toggle-btn:hover { opacity: 1; border-color: #f472b6; color: #fff; }
+  .panel {
+    display: none; flex-direction: column; gap: 7px; width: 220px;
+    background: rgba(10, 12, 18, 0.88); backdrop-filter: blur(8px);
+    border: 1px solid rgba(100, 116, 139, 0.45); border-radius: 10px;
+    padding: 10px 12px; color: #e2e8f0; font-size: 11px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  }
+  .panel.open { display: flex; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  select, input[type=range] {
+    background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+    border-radius: 5px; font-size: 11px; padding: 2px 4px;
+  }
+  input[type=range] { width: 104px; accent-color: #ec4899; padding: 0; }
+</style>
+</head>
+<body>
+<div class="hud">
+  <button class="toggle-btn" id="gearBtn">Holi Controls</button>
+  <div class="panel" id="panel">
+    <div class="row"><span>Backdrop</span>
+      <select id="modeSel"><option value="night">Night</option><option value="day">Day</option><option value="auto">Auto</option></select>
+    </div>
+    <div class="row"><span>Movement</span>
+      <select id="moveSel"><option value="idle">Random Idle</option><option value="follow">Follow Cursor</option><option value="random">Always Random</option></select>
+    </div>
+    <div class="row"><span>Speed</span><input type="range" id="spdRng" min="0.5" max="1.5" step="0.1" value="1"></div>
+    <div class="row"><span>Size</span><input type="range" id="szRng" min="0.8" max="1.6" step="0.1" value="1"></div>
+    <div class="row"><span>Saturation</span><input type="range" id="satRng" min="0.2" max="1.0" step="0.1" value="0.9"></div>
+    <div class="row"><span>Lifetime</span><input type="range" id="lifeRng" min="0.7" max="1.4" step="0.1" value="1"></div>
+  </div>
+</div>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  'use strict';
+  const c = document.getElementById('c');
+  const ctx = c.getContext('2d');
+
+  let W = 1, H = 1;
+  function resize() {
+    W = c.width = Math.max(1, window.innerWidth);
+    H = c.height = Math.max(1, window.innerHeight);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const state = {
+    backdrop: 'night',
+    movement: 'idle',
+    speed: 1.0,
+    size: 1.0,
+    sat: 0.9,
+    life: 1.0
+  };
+
+  const gearBtn = document.getElementById('gearBtn');
+  const panel = document.getElementById('panel');
+  gearBtn.onclick = () => panel.classList.toggle('open');
+  document.getElementById('modeSel').onchange = e => state.backdrop = e.target.value;
+  document.getElementById('moveSel').onchange = e => state.movement = e.target.value;
+  document.getElementById('spdRng').oninput = e => state.speed = Number(e.target.value);
+  document.getElementById('szRng').oninput = e => state.size = Number(e.target.value);
+  document.getElementById('satRng').oninput = e => state.sat = Number(e.target.value);
+  document.getElementById('lifeRng').oninput = e => state.life = Number(e.target.value);
+
+  // Pre-bake soft powder puff sprites across vivid Holi hues
+  const HUES = [330, 190, 88, 36, 272, 354, 158]; // Magenta, Cyan, Lime, Saffron, Violet, Coral, Mint
+  const SPRITES = HUES.map(hue => {
+    const sc = document.createElement('canvas');
+    sc.width = sc.height = 64;
+    const sctx = sc.getContext('2d');
+    const g = sctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+    g.addColorStop(0, `hsla(${hue}, 96%, 56%, 0.36)`);
+    g.addColorStop(0.48, `hsla(${hue}, 92%, 50%, 0.16)`);
+    g.addColorStop(1, `hsla(${hue}, 90%, 46%, 0)`);
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, 64, 64);
+    return sc;
+  });
+
+  const plumes = [];
+  let mx = W * 0.5, my = H * 0.5, lastMoveAt = 0;
+  let wander = { x: W * 0.5, y: H * 0.5, vx: 210, vy: 140, hueIdx: 0 };
+
+  function emitBurst(x, y, vx, vy, count, spread = 240, hueOverride = -1) {
+    const baseHue = hueOverride >= 0 ? hueOverride : ((Math.random() * SPRITES.length) | 0);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (0.25 + Math.random() * 0.95) * spread * state.speed;
+      const hi = Math.random() < 0.78 ? baseHue : ((baseHue + 1 + ((Math.random() * 2) | 0)) % SPRITES.length);
+      plumes.push({
+        x, y,
+        vx: vx * 0.28 + Math.cos(a) * spd,
+        vy: vy * 0.28 + Math.sin(a) * spd,
+        r: (14 + Math.random() * 30) * state.size,
+        grow: (18 + Math.random() * 24) * state.size,
+        life: 1.0,
+        decay: (0.45 + Math.random() * 0.45) / state.life,
+        sprite: SPRITES[hi],
+        fine: Math.random() < 0.22,
+        hue: HUES[hi]
+      });
+    }
+    if (plumes.length > 620) plumes.splice(0, plumes.length - 620);
+  }
+
+  // Seed lush opening Holi clouds
+  emitBurst(W * 0.34, H * 0.46, 0, 0, 48, 220, 0);
+  emitBurst(W * 0.64, H * 0.52, 0, 0, 48, 220, 1);
+  emitBurst(W * 0.50, H * 0.38, 0, 0, 40, 200, 3);
+
+  window.addEventListener('mousemove', e => {
+    if (state.movement === 'random') return;
+    const vx = (e.clientX - mx) * 14, vy = (e.clientY - my) * 14;
+    mx = e.clientX; my = e.clientY;
+    lastMoveAt = performance.now();
+    emitBurst(mx, my, vx, vy, 5, 115, ((performance.now() / 650) | 0) % SPRITES.length);
+  });
+
+  window.addEventListener('mousedown', e => {
+    if (e.target.closest('.hud')) return;
+    mx = e.clientX; my = e.clientY;
+    lastMoveAt = performance.now();
+    emitBurst(mx, my, 0, 0, 64, 340);
+  });
+
+  let lastT = performance.now();
+  let autoTimer = 0;
+  function loop(now) {
+    const dt = Math.min(0.035, Math.max(0.004, (now - lastT) / 1000));
+    lastT = now;
+    const t = now * 0.001;
+
+    // Background mode (Night / Day / Auto)
+    let isDay = state.backdrop === 'day';
+    if (state.backdrop === 'auto') isDay = Math.sin(t * 0.08) > 0.25;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = isDay ? 'rgba(244, 241, 234, 0.14)' : 'rgba(0, 0, 0, 0.14)';
+    ctx.fillRect(0, 0, W, H);
+
+    // Idle or always-random plume emitter
+    const idleElapsed = now - lastMoveAt;
+    if (state.movement === 'random' || (state.movement === 'idle' && idleElapsed > 1600)) {
+      wander.x += wander.vx * dt * state.speed;
+      wander.y += wander.vy * dt * state.speed;
+      if (wander.x < W * 0.12 || wander.x > W * 0.88) wander.vx *= -1;
+      if (wander.y < H * 0.15 || wander.y > H * 0.85) wander.vy *= -1;
+      wander.vx += Math.sin(t * 1.7) * 180 * dt;
+      wander.vy += Math.cos(t * 1.3) * 180 * dt;
+      emitBurst(wander.x, wander.y, wander.vx * 0.4, wander.vy * 0.4, 2, 110, wander.hueIdx);
+
+      autoTimer += dt;
+      if (autoTimer > 1.35 / state.speed) {
+        autoTimer = 0;
+        wander.hueIdx = (wander.hueIdx + 1 + ((Math.random() * 2) | 0)) % SPRITES.length;
+        emitBurst(
+          W * (0.18 + Math.random() * 0.64),
+          H * (0.2 + Math.random() * 0.6),
+          0, 0, 34, 260, wander.hueIdx
+        );
+      }
+    }
+
+    ctx.globalCompositeOperation = isDay ? 'multiply' : 'lighter';
+    const satFilter = state.sat < 0.99 ? `saturate(${Math.round(state.sat * 115)}%)` : 'none';
+    ctx.filter = satFilter;
+
+    for (let i = plumes.length - 1; i >= 0; i--) {
+      const p = plumes[i];
+      // Curl turbulence
+      const curl = Math.sin(p.x * 0.008 + t) * Math.cos(p.y * 0.008 - t);
+      p.vx += Math.cos(curl * 3.14) * 65 * dt * state.speed;
+      p.vy += Math.sin(curl * 3.14) * 65 * dt * state.speed;
+      p.vx *= Math.pow(0.18, dt);
+      p.vy *= Math.pow(0.18, dt);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.r += p.grow * dt;
+      p.life -= p.decay * dt;
+
+      if (p.life <= 0) {
+        plumes.splice(i, 1);
+        continue;
+      }
+
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 0.42));
+      if (p.fine) {
+        ctx.fillStyle = `hsl(${p.hue}, ${Math.round(state.sat * 95)}%, ${isDay ? 44 : 64}%)`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.8 * state.size, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.drawImage(p.sprite, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      }
+    }
+
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

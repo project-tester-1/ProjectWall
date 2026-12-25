@@ -1,0 +1,8 @@
+{
+  "title": "Reactor Core HUD",
+  "description": "3D-projected holographic fusion core with counter-rotating telemetry rings, thermal and radiation readouts, waveforms, and cursor tilt parallax.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Sci-Fi", "HUD", "3D", "Interactive"]
+}
