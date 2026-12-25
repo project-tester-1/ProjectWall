@@ -1,0 +1,8 @@
+{
+  "title": "Neon Brick Breaker",
+  "description": "Multi-tier brick breaker with armored and bomb bricks, falling power-ups, AI auto-pilot or mouse play, WebAudio SFX, and Easy/Normal/Hard modes.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Interactive", "Arcade", "Game"]
+}

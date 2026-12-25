@@ -1,0 +1,8 @@
+{
+  "title": "Crystal Facet Mesh",
+  "description": "High-DPI 3D-lit faceted crystal tessellation with spring-damper height physics, Blinn-Phong cursor gleam, shockwaves, and 5 jewel themes.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Interactive", "Abstract", "3D"]
+}
