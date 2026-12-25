@@ -179,6 +179,11 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="ModeAllBtn" Content="ALL" Tag="All" Click="OnCategoryModeClick" Margin="0,0,4,0" ToolTip="Show all wallpapers" />
+                            <Button x:Name="ModeLiveBtn" Content="LIVE" Tag="Live" Click="OnCategoryModeClick" Margin="0,0,4,0" ToolTip="Show live, video, dynamic, interactive, and HTML5 wallpapers" />
+                            <Button x:Name="ModeStaticBtn" Content="STATIC" Tag="Static" Click="OnCategoryModeClick" Margin="0,0,4,0" ToolTip="Show static image wallpapers (0% GPU/CPU)" />
+                            <Button x:Name="ModeTurboBtn" Content="TURBO" Tag="Turbo" Click="OnCategoryModeClick" Margin="0,0,8,0" ToolTip="Show lightweight Turbo-friendly wallpapers" />
+                            <Button x:Name="TurboModeToggleBtn" Content="TURBO: OFF" Click="OnToggleTurboModeClick" Margin="0,0,8,0" ToolTip="Toggle Turbo Engine (55% render scale, 24 FPS cap)" />
                             <Button x:Name="ToolbarAddFolderBtn" ToolTip="Import all supported media from a local folder" Click="OnImportFolderClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{StaticResource PixelIconCollections}" Style="{StaticResource PixelIconStyle}" Width="14" Height="14" Margin="0,0,6,0" />

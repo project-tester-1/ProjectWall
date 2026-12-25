@@ -53,6 +53,7 @@ public sealed class AppSettings
     public bool CloseToTrayOnExit { get; set; } = true;
     public bool AllowUnscannedImports { get; set; } = false;
     public bool ShowDesktopIcons { get; set; } = true;
+    public bool TurboMode { get; set; } = false;
 
     public static AppSettings Load(AppPaths paths)
     {

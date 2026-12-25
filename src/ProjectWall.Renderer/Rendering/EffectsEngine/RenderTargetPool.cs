@@ -38,13 +38,25 @@ internal sealed class RenderTargetPool : IDisposable
 
     private RenderTarget CreateHdrTarget(int width, int height)
     {
+        try
+        {
+            return CreateTargetWithFormat(width, height, Format.R11G11B10_Float);
+        }
+        catch
+        {
+            return CreateTargetWithFormat(width, height, Format.R16G16B16A16_Float);
+        }
+    }
+
+    private RenderTarget CreateTargetWithFormat(int width, int height, Format format)
+    {
         var desc = new Texture2DDescription
         {
             Width = (uint)width,
             Height = (uint)height,
             MipLevels = 1,
             ArraySize = 1,
-            Format = Format.R16G16B16A16_Float,
+            Format = format,
             SampleDescription = new SampleDescription(1, 0),
             Usage = ResourceUsage.Default,
             BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource

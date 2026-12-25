@@ -793,6 +793,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _settings.Save(_paths);
 
             var fpsCap = Math.Clamp(_settings.FpsCap, 5, 120);
+            if (_settings.TurboMode)
+                fpsCap = Math.Min(fpsCap, 24);
             _frameTimer.Interval = Math.Max(16, 1000 / fpsCap);
             UpdatePlaybackState();
             return null;
@@ -867,6 +869,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _dynamicSceneActive = true;
 
             var fpsCap = Math.Clamp(_settings.FpsCap, 5, 120);
+            if (_settings.TurboMode)
+                fpsCap = Math.Min(fpsCap, 24);
             _frameTimer.Interval = Math.Max(16, 1000 / fpsCap);
             UpdatePlaybackState();
             return null;
@@ -1192,13 +1196,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     ? _mouseTracker.Sample()
                     : (X: 0.5f, Y: 0.5f, ClickX: 0.5f, ClickY: 0.5f, ClickAge: 10f, VelX: 0f, VelY: 0f);
 
+                var effectiveRecipe = _settings.TurboMode
+                    ? _activeDynamicRecipe with { QualityProfile = RenderQualityProfile.Turbo }
+                    : _activeDynamicRecipe;
+
                 var presentedFirst = false;
                 for (var i = 0; i < _effectGraphs.Count; i++)
                 {
                     if (_targetOutputIndex < 0 || _targetOutputIndex == i)
                     {
                         _effectGraphs[i].RenderFrame(
-                            _activeDynamicRecipe,
+                            effectiveRecipe,
                             _settings.FitMode,
                             timeSec,
                             dynDt,

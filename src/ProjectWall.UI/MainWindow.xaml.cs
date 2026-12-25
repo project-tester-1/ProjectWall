@@ -41,7 +41,9 @@ public partial class MainWindow : Window
         Animated,
         Interactive,
         Dynamic,
-        Web
+        Web,
+        LiveGroup,
+        TurboGroup
     }
 
     private readonly AppPaths _paths;
@@ -79,7 +81,7 @@ public partial class MainWindow : Window
         MonitorModeCombo.ItemsSource = Enum.GetValues<MultiMonitorMode>();
         FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
         FitModeCombo.SelectedItem = _settings.FitMode;
-        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic", "Web (HTML5)" };
+        MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic", "Web (HTML5)", "Live", "Turbo" };
         MediaFilterCombo.SelectedIndex = 0;
 
         SortModeCombo.ItemsSource = new[]
@@ -93,6 +95,7 @@ public partial class MainWindow : Window
         SortModeCombo.SelectedIndex = 0;
         PopulateDisplayTargets(1);
         UpdateViewToggleButtons();
+        UpdateModeButtons();
 
         BindSettingsToUi();
 
@@ -753,7 +756,7 @@ public partial class MainWindow : Window
                     })
                 : [];
 
-            var interactiveCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Interactive)
+            var interactiveCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Interactive or MediaTypeFilter.LiveGroup or MediaTypeFilter.TurboGroup)
                 ? InteractivePresets.All
                     .Where(p => string.IsNullOrEmpty(query) || p.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
                     .Select(p =>
@@ -790,8 +793,9 @@ public partial class MainWindow : Window
                     })
                 : [];
 
-            var dynamicCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Dynamic)
+            var dynamicCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Dynamic or MediaTypeFilter.LiveGroup or MediaTypeFilter.TurboGroup)
                 ? _dynamicSceneStore.Recipes
+                    .Where(r => _mediaFilter != MediaTypeFilter.TurboGroup || _settings.TurboMode || r.QualityProfile is RenderQualityProfile.Turbo or RenderQualityProfile.Low)
                     .Where(r => string.IsNullOrEmpty(query) || r.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
                     .Select(r =>
                     {
@@ -827,7 +831,7 @@ public partial class MainWindow : Window
                     })
                 : [];
 
-            var webCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Web)
+            var webCards = (_mediaFilter is MediaTypeFilter.All or MediaTypeFilter.Web or MediaTypeFilter.LiveGroup)
                 ? _webWallpaperStore.Entries
                     .Where(w => string.IsNullOrEmpty(query) || w.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
                     .Select(w =>
@@ -990,6 +994,8 @@ public partial class MainWindow : Window
         MediaTypeFilter.Animated => !e.IsVideo && (e.Kind == WallpaperKind.AnimatedImage || WallpaperValidator.DetectWallpaperKind(e.StoredPath) == WallpaperKind.AnimatedImage),
         MediaTypeFilter.Interactive => false,
         MediaTypeFilter.Dynamic => e.Kind == WallpaperKind.DynamicScene,
+        MediaTypeFilter.LiveGroup => e.IsVideo || e.Kind == WallpaperKind.AnimatedImage || WallpaperValidator.DetectWallpaperKind(e.StoredPath) == WallpaperKind.AnimatedImage,
+        MediaTypeFilter.TurboGroup => !e.IsVideo && (e.Kind == WallpaperKind.AnimatedImage || WallpaperValidator.DetectWallpaperKind(e.StoredPath) == WallpaperKind.AnimatedImage),
         _ => true
     };
 
@@ -1352,10 +1358,58 @@ public partial class MainWindow : Window
             4 => MediaTypeFilter.Interactive,
             5 => MediaTypeFilter.Dynamic,
             6 => MediaTypeFilter.Web,
+            7 => MediaTypeFilter.LiveGroup,
+            8 => MediaTypeFilter.TurboGroup,
             _ => MediaTypeFilter.All
         };
+        UpdateModeButtons();
         if (IsLoaded)
             RefreshLibraryList();
+    }
+
+    private void OnCategoryModeClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not string tag)
+            return;
+
+        MediaFilterCombo.SelectedIndex = tag switch
+        {
+            "Live" => 7,
+            "Static" => 1,
+            "Turbo" => 8,
+            _ => 0
+        };
+    }
+
+    private async void OnToggleTurboModeClick(object sender, RoutedEventArgs e)
+    {
+        _settings.TurboMode = !_settings.TurboMode;
+        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+        _settings.Save(_paths);
+        UpdateModeButtons();
+
+        var resp = await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.ReloadSettings));
+        FooterMessageText.Text = _settings.TurboMode
+            ? (resp.Ok ? "Turbo Engine enabled (55% render scale, 24 FPS cap)." : "Turbo Engine enabled.")
+            : (resp.Ok ? "Turbo Engine disabled (standard quality)." : "Turbo Engine disabled.");
+
+        if (_mediaFilter == MediaTypeFilter.TurboGroup)
+            RefreshLibraryList();
+    }
+
+    private void UpdateModeButtons()
+    {
+        var defaultBtnStyle = (Style)FindResource(typeof(Button));
+        var primaryBtnStyle = (Style)FindResource("PrimaryButtonStyle");
+        var goldBtnStyle = (Style)FindResource("GoldButtonStyle");
+
+        ModeAllBtn.Style = _mediaFilter == MediaTypeFilter.All ? primaryBtnStyle : defaultBtnStyle;
+        ModeLiveBtn.Style = _mediaFilter == MediaTypeFilter.LiveGroup ? primaryBtnStyle : defaultBtnStyle;
+        ModeStaticBtn.Style = _mediaFilter == MediaTypeFilter.Images ? primaryBtnStyle : defaultBtnStyle;
+        ModeTurboBtn.Style = _mediaFilter == MediaTypeFilter.TurboGroup ? primaryBtnStyle : defaultBtnStyle;
+
+        TurboModeToggleBtn.Content = _settings.TurboMode ? "TURBO: ON" : "TURBO: OFF";
+        TurboModeToggleBtn.Style = _settings.TurboMode ? goldBtnStyle : defaultBtnStyle;
     }
 
     private void OnSortModeChanged(object sender, SelectionChangedEventArgs e)

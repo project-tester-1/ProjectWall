@@ -83,6 +83,13 @@ public class DynamicSceneTests : IDisposable
         Assert.NotNull(fetched.Nature);
         Assert.NotNull(fetched.Finishing);
         Assert.NotNull(fetched.Masks);
+
+        var turboRecipe = DynamicScenePresets.All[0].ToRecipe("turbo01", "Turbo Portrait", "sample.jpg", qualityProfile: RenderQualityProfile.Turbo);
+        store.AddOrUpdate(turboRecipe);
+        using var reloadedTurbo = new DynamicSceneStore(paths);
+        var fetchedTurbo = reloadedTurbo.FindById("turbo01");
+        Assert.NotNull(fetchedTurbo);
+        Assert.Equal(RenderQualityProfile.Turbo, fetchedTurbo!.QualityProfile);
     }
 
     [Fact]

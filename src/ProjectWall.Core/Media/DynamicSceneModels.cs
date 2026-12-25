@@ -20,7 +20,8 @@ public enum RenderQualityProfile
 {
     Low = 0,
     Balanced = 1,
-    High = 2
+    High = 2,
+    Turbo = 3
 }
 
 public sealed record CameraParallaxConfig(

@@ -118,7 +118,16 @@ internal sealed class EffectsRenderGraph : IDisposable
         if (_masks.BaseSrv is null || _masks.DepthSrv is null)
             return;
 
-        _rtPool.EnsureSize(_presenter.TargetWidth, _presenter.TargetHeight);
+        var renderScale = recipe.QualityProfile switch
+        {
+            RenderQualityProfile.Turbo => 0.55f,
+            RenderQualityProfile.Low => 0.65f,
+            RenderQualityProfile.Balanced => 0.85f,
+            _ => 1.0f
+        };
+        var scaledW = Math.Max(1, (int)MathF.Round(_presenter.TargetWidth * renderScale));
+        var scaledH = Math.Max(1, (int)MathF.Round(_presenter.TargetHeight * renderScale));
+        _rtPool.EnsureSize(scaledW, scaledH);
         var ping = _rtPool.Ping!;
         var pong = _rtPool.Pong!;
 
@@ -352,7 +361,7 @@ internal sealed class EffectsRenderGraph : IDisposable
             DeltaTime = deltaSeconds,
             Mouse = new Vector4(cursorX, cursorY, clickX, clickY),
             ClickAge = clickAge,
-            QualityLevel = (float)quality,
+            QualityLevel = quality == RenderQualityProfile.Turbo ? 0f : (float)quality,
             FitMode = (float)fitMode,
             ImageAspect = (float)_masks.BaseWidth / Math.Max(1, _masks.BaseHeight),
             P0 = p0,

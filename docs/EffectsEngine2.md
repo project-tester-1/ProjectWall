@@ -2,7 +2,7 @@
 
 ## Architecture Overview
 
-Effects Engine 2.0 replaces the single-pass static-to-dynamic shader with a modular Direct3D 11 + HLSL GPU render graph (`EffectsRenderGraph`) backed by a reusable `R16G16B16A16_Float` linear-HDR ping-pong target pool (`RenderTargetPool`).
+Effects Engine 2.0+ replaces the single-pass static-to-dynamic shader with a modular Direct3D 11 + HLSL GPU render graph (`EffectsRenderGraph`) backed by a reusable `R11G11B10_Float` linear-HDR ping-pong target pool (`RenderTargetPool`, with `R16G16B16A16_Float` fallback). Inspired by architectural patterns from Wallpaper Engine, Lively Wallpaper, Sucrose, Piko Wallpaper, and BioniX, intermediate effect passes render at a profile-scaled internal resolution and upscale cleanly in `CompositePs` to the native swapchain—cutting VRAM and fill-rate bandwidth by up to 6x in Turbo Mode.
 
 ### Render Graph Stages
 
@@ -29,9 +29,10 @@ Disabled passes are skipped completely on the CPU/GPU at zero shader cost.
 
 ## Quality Profiles
 
-- **Low:** Reduced ray-march/tap counts for integrated GPUs and battery-conscious setups.
-- **Balanced (Default):** Standard tap counts and smooth 30/60 FPS desktop playback.
-- **High:** Higher sample counts for volumetric light shafts, bloom, and surface refraction.
+- **Turbo (`0.55x` internal scale, 24 FPS cap):** Ultra-lightweight mode for laptops, battery, or 4K monitors with minimal GPU/VRAM draw.
+- **Low (`0.65x` internal scale):** Reduced ray-march/tap counts for integrated GPUs.
+- **Balanced (`0.85x` internal scale, Default):** Smooth 30/60 FPS desktop playback with lower fill-rate cost.
+- **High (`1.00x` native scale):** Full-resolution passes with maximum sample counts for volumetric light shafts, bloom, and surface refraction.
 
 ## Six Effect Systems & Controls
 
