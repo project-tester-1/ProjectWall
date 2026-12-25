@@ -24,6 +24,7 @@ internal sealed class RetroArcadeState
     private uint _rng = 0x5EED42u;
 
     public int Level => _level;
+    public float AlienSwayX { get; private set; }
     public float EnemyBulletPacked => _enemyBulletActive
         ? MathF.Floor(Math.Clamp(_enemyBulletX, 0f, 0.999f) * 1000f) + Math.Clamp(_enemyBulletY, 0.001f, 0.998f)
         : -1f;
@@ -40,6 +41,7 @@ internal sealed class RetroArcadeState
         };
 
         _time += dt * speed * swayMul;
+        AlienSwayX = MathF.Sin(_time * (1.0f + (_level - 1) * 0.2f)) * 0.045f * swayMul;
         _shieldFlash = Math.Max(0f, _shieldFlash - dt * 2.5f);
         var levelSpeed = speed * (1f + (_level - 1) * rampMul);
 
@@ -67,11 +69,11 @@ internal sealed class RetroArcadeState
             if (_bulletY < 0.08f)
                 _bulletActive = false;
             else
-                CheckAlienHits(hitX, hitY, swayMul);
+                CheckAlienHits(hitX, hitY);
         }
 
         if (difficulty != GameDifficulty.Easy)
-            StepEnemyFire(dt, speed, swayMul, enemyGap, enemySpeed);
+            StepEnemyFire(dt, speed, enemyGap, enemySpeed);
         else
             _enemyBulletActive = false;
 
@@ -88,7 +90,7 @@ internal sealed class RetroArcadeState
         return new Vector4(_playerX, _score, _aliveMask, packedBullet);
     }
 
-    private void StepEnemyFire(float dt, float speed, float swayMul, float enemyGap, float enemySpeed)
+    private void StepEnemyFire(float dt, float speed, float enemyGap, float enemySpeed)
     {
         if (_enemyBulletActive)
         {
@@ -111,7 +113,6 @@ internal sealed class RetroArcadeState
             return;
 
         _enemyFireCooldown = Math.Max(0.45f, enemyGap - (_level - 1) * 0.05f);
-        var swayX = MathF.Sin(_time * (1.0f + (_level - 1) * 0.2f)) * 0.045f * swayMul;
 
         for (var attempt = 0; attempt < 12; attempt++)
         {
@@ -120,7 +121,7 @@ internal sealed class RetroArcadeState
             if ((_aliveMask & (1 << idx)) == 0)
                 continue;
 
-            var (ax, ay) = GetAlienCenter(idx, _level, swayX);
+            var (ax, ay) = GetAlienCenter(idx, _level, AlienSwayX);
             _enemyBulletX = ax;
             _enemyBulletY = ay + 0.03f;
             _enemyBulletActive = true;
@@ -128,15 +129,14 @@ internal sealed class RetroArcadeState
         }
     }
 
-    private void CheckAlienHits(float hitX, float hitY, float swayMul)
+    private void CheckAlienHits(float hitX, float hitY)
     {
-        var swayX = MathF.Sin(_time * (1.0f + (_level - 1) * 0.2f)) * 0.045f * swayMul;
         for (var i = 0; i < TotalAliens; i++)
         {
             if ((_aliveMask & (1 << i)) == 0)
                 continue;
 
-            var (ax, ay) = GetAlienCenter(i, _level, swayX);
+            var (ax, ay) = GetAlienCenter(i, _level, AlienSwayX);
             if (MathF.Abs(_bulletX - ax) < hitX && MathF.Abs(_bulletY - ay) < hitY)
             {
                 _aliveMask &= ~(1 << i);

@@ -93,7 +93,7 @@
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) audioCtx = new AC();
       }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     } catch {}
   }
   function sfx(freq, dur = 0.06, type = 'triangle', gain = 0.08, slide = 1) {

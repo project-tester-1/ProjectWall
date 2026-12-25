@@ -84,14 +84,28 @@
   const c = document.getElementById('c');
   const ctx = c.getContext('2d');
 
+  const MAX_UNDO_BYTES = 48 * 1024 * 1024;
+  const undoStack = [], redoStack = [];
+
+  function maxUndoSnapshots() {
+    return Math.max(1, Math.floor(MAX_UNDO_BYTES / Math.max(1, W * H * 4)));
+  }
+
   let W = 1, H = 1;
   function resize() {
-    const prev = (c.width > 1 && c.height > 1) ? ctx.getImageData(0, 0, c.width, c.height) : null;
-    W = c.width = Math.max(1, window.innerWidth);
-    H = c.height = Math.max(1, window.innerHeight);
+    const nw = Math.max(1, window.innerWidth);
+    const nh = Math.max(1, window.innerHeight);
+    let prev = null;
+    if (c.width > 1 && c.height > 1) {
+      try { prev = ctx.getImageData(0, 0, c.width, c.height); } catch {}
+    }
+    const changed = (nw !== W || nh !== H);
+    W = c.width = nw;
+    H = c.height = nh;
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, W, H);
     if (prev) ctx.putImageData(prev, 0, 0);
+    if (changed) { undoStack.length = 0; redoStack.length = 0; }
   }
   window.addEventListener('resize', resize);
   resize();
@@ -112,12 +126,12 @@
 
   let sym = 6, mirror = true, spiral = true, autoWeave = true;
   let col1 = '#38bdf8', col2 = '#a855f7';
-  const undoStack = [], redoStack = [];
 
   function pushSnapshot() {
     try {
       undoStack.push(ctx.getImageData(0, 0, W, H));
-      if (undoStack.length > 14) undoStack.shift();
+      const cap = maxUndoSnapshots();
+      while (undoStack.length > cap) undoStack.shift();
       redoStack.length = 0;
     } catch {}
   }

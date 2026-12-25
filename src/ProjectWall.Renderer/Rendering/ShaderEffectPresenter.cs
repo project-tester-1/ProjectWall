@@ -614,11 +614,11 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 int lvOnes = level % 10;
                 float3 diffCol = (diff == 0) ? float3(0.22, 0.92, 0.55) : (diff == 2 ? float3(0.98, 0.25, 0.35) : float3(0.35, 0.78, 1.0));
                 int diffGlyph = (diff == 0) ? 0 : (diff == 2 ? 2 : 1);
-                float2 duvBadge = (uv - float2(0.845, 0.055)) / float2(0.018, 0.022);
+                float2 duvBadge = (uv - float2(0.86, 0.055)) / float2(0.009, 0.022);
                 if (duvBadge.x >= 0.0 && duvBadge.x <= 1.0 && duvBadge.y >= 0.0 && duvBadge.y <= 1.0) {
                     int px = clamp((int)(duvBadge.x * 3.0), 0, 2);
                     int py = clamp((int)(duvBadge.y * 5.0), 0, 4);
-                    int glyphBits[3] = { 31183, 23549, 23533 };
+                    int glyphBits[3] = { 31207, 24429, 23533 };
                     int bit = (4 - py) * 3 + (2 - px);
                     if (((glyphBits[diffGlyph] >> bit) & 1) != 0)
                         col += diffCol;
@@ -626,7 +626,7 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 col += float3(0.98, 0.80, 0.08) * sampleDigit3x5(lvTens, (uv - float2(0.88, 0.055)) / float2(0.009, 0.022));
                 col += float3(0.98, 0.80, 0.08) * sampleDigit3x5(lvOnes, (uv - float2(0.892, 0.055)) / float2(0.009, 0.022));
 
-                // Alien sprites in upper formation (level-based patterns + sway)
+                // Alien sprites in upper formation (level-based patterns + CPU-synced sway)
                 int bossRows[8] = { 24, 60, 126, 219, 255, 90, 165, 66 };
                 int butterflyRows[8] = { 36, 126, 219, 255, 255, 126, 36, 66 };
                 int beeRows[8] = { 24, 60, 126, 255, 219, 126, 36, 66 };
@@ -634,7 +634,7 @@ internal sealed class ShaderEffectPresenter : IDisposable
 
                 int aliveMask = (int)CustomParams.z;
                 int pattern = (level - 1) % 4;
-                float sway = sin(t * (1.0 + (level - 1) * 0.2)) * 0.045;
+                float sway = frac(ExtraParams.x) - 0.5;
 
                 for (int i = 0; i < 22; i++) {
                     if (((aliveMask >> i) & 1) == 0) continue;

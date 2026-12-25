@@ -150,6 +150,32 @@ public class WebWallpaperTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Html5BundlesGuardAudioResumeResizeAndUndoMemory()
+    {
+        var builtInRoot = Path.Combine(AppContext.BaseDirectory, "WebPresets");
+        foreach (var preset in BuiltInWebPresets.All)
+        {
+            var html = File.ReadAllText(Path.Combine(builtInRoot, preset.FolderKey, "index.html"));
+            var idx = 0;
+            while ((idx = html.IndexOf(".resume()", idx, StringComparison.Ordinal)) >= 0)
+            {
+                var tail = html.Substring(idx, Math.Min(32, html.Length - idx));
+                Assert.Contains(".resume().catch(", tail, StringComparison.Ordinal);
+                idx += 9;
+            }
+        }
+
+        var cyberHtml = File.ReadAllText(Path.Combine(builtInRoot, "cyber_deck", "index.html"));
+        Assert.Contains("prevOrigin", cyberHtml, StringComparison.Ordinal);
+
+        var voidHtml = File.ReadAllText(Path.Combine(builtInRoot, "void_invaders", "index.html"));
+        Assert.Contains("preserveBunkers", voidHtml, StringComparison.Ordinal);
+
+        var silkHtml = File.ReadAllText(Path.Combine(builtInRoot, "silk_studio", "index.html"));
+        Assert.Contains("MAX_UNDO_BYTES", silkHtml, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         try

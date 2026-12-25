@@ -173,6 +173,18 @@ public class InteractiveAndAnimatedTests : IDisposable
         // Large dt stability check
         var clamped = hard.Step(0.25f, 0.99f, 0.01f, 1.0f, true, GameDifficulty.Hard);
         Assert.InRange(clamped.X, 0.08f, 0.92f);
+
+        // Verify authoritative AlienSwayX stays bounded within [-0.07, 0.07] so Level + (0.5 + sway) never overflows level integer
+        Assert.InRange(hard.AlienSwayX, -0.07f, 0.07f);
+    }
+
+    [Fact]
+    public void RetroArcadeShaderUsesSynchronizedSwayAndValidBadgeGlyphs()
+    {
+        var retroHlsl = ShaderEffectPresenter.ShaderSources["retro_arcade"];
+        Assert.Contains("frac(ExtraParams.x) - 0.5", retroHlsl, StringComparison.Ordinal);
+        Assert.Contains("31207, 24429, 23533", retroHlsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("float2(0.018, 0.022)", retroHlsl, StringComparison.Ordinal);
     }
 
     [Fact]

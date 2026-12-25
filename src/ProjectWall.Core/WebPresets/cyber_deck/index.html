@@ -212,7 +212,7 @@
   let audioCtx = null, ambientGain = null, ambientNodes = [], ambientPlaying = false, musicVol = 0;
   function ensureAudio() {
     if (audioCtx) {
-      if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch {} }
+      if (audioCtx.state === 'suspended') { try { audioCtx.resume().catch(() => {}); } catch {} }
       return audioCtx;
     }
     try {
@@ -565,7 +565,7 @@
         inventoryItems = inventoryItems.filter(i => i.instanceId !== swap.instanceId);
         const justPlaced = heldItem; justPlaced.x = px; justPlaced.y = py;
         inventoryItems.push(justPlaced);
-        heldItemOrigin = { isSwap: true, placedItem: justPlaced, displacedOrigin };
+        heldItemOrigin = { isSwap: true, placedItem: justPlaced, displacedOrigin, prevOrigin: heldItemOrigin };
         heldItem = swap;
         grabOffsetX = Math.max(0, Math.min(ax - heldItem.x, heldItem.w - 1));
         grabOffsetY = Math.max(0, Math.min(ay - heldItem.y, heldItem.h - 1));
@@ -597,11 +597,11 @@
   function cancelHeldItem() {
     if (!heldItem || !heldItemOrigin) return;
     if (heldItemOrigin.isSwap) {
-      const { placedItem, displacedOrigin } = heldItemOrigin;
+      const { placedItem, displacedOrigin, prevOrigin } = heldItemOrigin;
       Object.assign(heldItem, displacedOrigin);
       inventoryItems.push(heldItem);
       inventoryItems = inventoryItems.filter(i => i.instanceId !== placedItem.instanceId);
-      heldItem = placedItem; heldItemOrigin = null;
+      heldItem = placedItem; heldItemOrigin = prevOrigin || null;
     } else {
       Object.assign(heldItem, heldItemOrigin);
       inventoryItems.push(heldItem);
@@ -665,7 +665,17 @@
   function setCaseSize(size, animate = true) {
     const t = CASE_SIZES[size]; if (!t) return;
     const apply = () => {
-      if (heldItem) { inventoryItems.push(heldItem); heldItem = null; heldItemOrigin = null; }
+      if (heldItem) {
+        if (heldItemOrigin && !heldItemOrigin.isSwap) {
+          Object.assign(heldItem, heldItemOrigin);
+          inventoryItems.push(heldItem);
+        } else if (checkPlacementStatus(heldItem, heldItem.x, heldItem.y).overlaps.length === 0) {
+          inventoryItems.push(heldItem);
+        } else {
+          inventoryItems = scatterItemsToGrid([...inventoryItems, heldItem]);
+        }
+        heldItem = null; heldItemOrigin = null;
+      }
       currentCaseSize = size; GRID_WIDTH = t.w; GRID_HEIGHT = t.h;
       document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
       const btn = document.getElementById(`size-${size}`); if (btn) btn.classList.add('active');

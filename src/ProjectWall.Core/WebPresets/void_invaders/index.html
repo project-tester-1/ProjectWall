@@ -172,7 +172,8 @@
   let stars = [];
   let nebulaCanvas = document.createElement('canvas');
 
-  function rebuildViewport() {
+  function rebuildViewport(preserveBunkers = false) {
+    const oldVW = VW, oldVH = VH;
     const winW = Math.max(320, window.innerWidth);
     const winH = Math.max(240, window.innerHeight);
     bgC.width = winW; bgC.height = winH;
@@ -181,6 +182,28 @@
     gameC.width = VW;
     gameC.height = VH;
     ctx.imageSmoothingEnabled = false;
+
+    if (preserveBunkers && oldVW > 0 && oldVH > 0 && (oldVW !== VW || oldVH !== VH) && typeof aliens !== 'undefined') {
+      const sx = VW / oldVW, sy = VH / oldVH;
+      playerX = Math.max(24, Math.min(VW - 24, playerX * sx));
+      targetPlayerX = Math.max(24, Math.min(VW - 24, targetPlayerX * sx));
+      let minAX = Infinity, maxAX = -Infinity;
+      for (const a of aliens) {
+        a.x *= sx; a.y *= sy;
+        if (a.alive) { minAX = Math.min(minAX, a.x); maxAX = Math.max(maxAX, a.x); }
+      }
+      if (minAX < 28) { const shift = 28 - minAX; for (const a of aliens) a.x += shift; }
+      else if (maxAX > VW - 28) { const shift = (VW - 28) - maxAX; for (const a of aliens) a.x += shift; }
+      for (const b of playerBullets) { b.x *= sx; b.y *= sy; }
+      for (const eb of enemyBullets) { eb.x *= sx; eb.y *= sy; }
+      for (const cr of crates) { cr.x *= sx; cr.y *= sy; }
+      for (const p of particles) { p.x *= sx; p.y *= sy; }
+      ufo.x *= sx; ufo.y *= sy;
+      if (showBunkers && bunkers.length > 0) {
+        const py = getFloorY() - 36;
+        for (const bk of bunkers) { bk.x = Math.round(bk.x * sx); bk.y = py; }
+      }
+    }
 
     // Pre-bake multi-octave deep-space nebula backdrop
     nebulaCanvas.width = Math.max(160, winW >> 2);
@@ -211,7 +234,7 @@
       ph: Math.random() * 6.28
     }));
   }
-  window.addEventListener('resize', () => { rebuildViewport(); initBunkers(); });
+  window.addEventListener('resize', () => { rebuildViewport(true); });
   rebuildViewport();
 
   // Original Clean-Room Pixel Sprites (0 = transparent, 1 = primary, 2 = highlight/accent, 3 = eye/core)
@@ -366,7 +389,7 @@
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) audioCtx = new AC();
       }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     } catch {}
   }
   function tone(freq, dur, type = 'square', vol = 0.04, slide = 1) {
@@ -500,7 +523,7 @@
       syncHud();
     };
   }
-  document.getElementById('resSel').onchange = e => { targetResH = Number(e.target.value); rebuildViewport(); initBunkers(); };
+  document.getElementById('resSel').onchange = e => { targetResH = Number(e.target.value); rebuildViewport(true); };
   document.getElementById('skinSel').onchange = e => { skin = e.target.value; };
   document.getElementById('songSel').onchange = e => { songIdx = Number(e.target.value); };
   document.getElementById('autoFireChk').onchange = e => { autofire = e.target.checked; };

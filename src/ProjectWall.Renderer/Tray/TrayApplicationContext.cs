@@ -1265,7 +1265,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 if (string.Equals(_activeShaderKey, "retro_arcade", StringComparison.OrdinalIgnoreCase))
                 {
                     customOverride = _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, _settings.InteractiveDifficulty);
-                    extraParams = new System.Numerics.Vector4(_retroArcade.Level, (float)_settings.InteractiveDifficulty, _retroArcade.EnemyBulletPacked, _retroArcade.ShieldFlash);
+                    extraParams = new System.Numerics.Vector4(_retroArcade.Level + (0.5f + _retroArcade.AlienSwayX), (float)_settings.InteractiveDifficulty, _retroArcade.EnemyBulletPacked, _retroArcade.ShieldFlash);
                 }
                 else
                 {
