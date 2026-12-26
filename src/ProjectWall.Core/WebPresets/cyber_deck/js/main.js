@@ -86,97 +86,144 @@
     return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   }
 
-  function gunSvg(len, slideTop, slideBot, gripCol, accent, barrelH, stock, scope, pump) {
+  function gunSvg(len, slideTop, slideBot, gripCol, accent, barrelH, stock, scope, pump, variant = 'std') {
     const vw = len * 50, vh = 100;
-    const mid = 40;
-    const stockStart = stock ? 10 : 28;
+    const mid = 43;
+    const stockStart = stock ? 12 : 24;
     const muzzleX = vw - 10;
-    const gripX = stock ? Math.round(vw * 0.30) : Math.round(vw * 0.22);
-    const frameEnd = muzzleX - (len >= 6 ? 34 : 10);
+    const gripX = stock ? Math.round(vw * 0.30) : Math.round(vw * 0.23);
+    const frameEnd = muzzleX - (len >= 6 ? 32 : 12);
+
+    if (variant === 'revolver') {
+      return svgUri(vw, vh, `
+        <defs>
+          <linearGradient id="rv" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="${slideTop}"/>
+            <stop offset="0.5" stop-color="${slideBot}"/>
+            <stop offset="1" stop-color="#111318"/>
+          </linearGradient>
+          <linearGradient id="wg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="${gripCol}"/>
+            <stop offset="1" stop-color="#1e130c"/>
+          </linearGradient>
+        </defs>
+        <g stroke="#080a0f" stroke-width="2.2" stroke-linejoin="round">
+          <path d="M ${gripX - 6},${mid + 10} Q ${gripX - 18},${mid + 36} ${gripX - 4},${mid + 42} L ${gripX + 16},${mid + 40} Q ${gripX + 12},${mid + 20} ${gripX + 16},${mid + 8} Z" fill="url(#wg)"/>
+          <path d="M ${gripX + 14},${mid + 4} Q ${gripX + 36},${mid + 18} ${gripX + 12},${mid + 20}" fill="none" stroke="#94a3b8" stroke-width="2.6"/>
+          <path d="M ${gripX + 18},${mid + 6} Q ${gripX + 23},${mid + 12} ${gripX + 18},${mid + 16}" fill="none" stroke="${accent}" stroke-width="2"/>
+          <rect x="${gripX + 6}" y="${mid - 16}" width="34" height="24" rx="4" fill="url(#rv)"/>
+          <line x1="${gripX + 10}" y1="${mid - 10}" x2="${gripX + 36}" y2="${mid - 10}" stroke="#0f172a" stroke-width="2.4"/>
+          <line x1="${gripX + 10}" y1="${mid - 2}" x2="${gripX + 36}" y2="${mid - 2}" stroke="#0f172a" stroke-width="2.4"/>
+          <rect x="${gripX + 40}" y="${mid - 15}" width="${muzzleX - gripX - 40}" height="14" rx="3" fill="url(#rv)"/>
+          <rect x="${gripX + 40}" y="${mid - 1}" width="${Math.max(24, muzzleX - gripX - 48)}" height="6" rx="2" fill="#334155"/>
+          <path d="M ${gripX - 4},${mid - 10} L ${gripX + 6},${mid - 14} L ${gripX + 6},${mid + 6} L ${gripX - 6},${mid + 8} Z" fill="${slideBot}"/>
+          <polygon points="${muzzleX - 10},${mid - 15} ${muzzleX - 3},${mid - 20} ${muzzleX - 2},${mid - 15}" fill="${accent}"/>
+        </g>
+        <line x1="${gripX + 43}" y1="${mid - 11}" x2="${muzzleX - 6}" y2="${mid - 11}" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.3"/>
+      `);
+    }
 
     return svgUri(vw, vh, `
       <defs>
         <linearGradient id="sl" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="${slideTop}"/>
-          <stop offset="0.45" stop-color="${slideBot}"/>
-          <stop offset="1" stop-color="#14161b"/>
+          <stop offset="0.48" stop-color="${slideBot}"/>
+          <stop offset="1" stop-color="#11141b"/>
         </linearGradient>
         <linearGradient id="gr" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="${gripCol}"/>
-          <stop offset="1" stop-color="#121318"/>
+          <stop offset="1" stop-color="#0d0e12"/>
+        </linearGradient>
+        <linearGradient id="gl" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="${accent}" stop-opacity="0.9"/>
+          <stop offset="1" stop-color="#0ea5e9" stop-opacity="0.4"/>
         </linearGradient>
       </defs>
-      ${stock ? `
-        <path d="M 8,${mid - 4} L 54,${mid - 8} L 54,${mid + 12} L 22,${mid + 24} Q 10,${mid + 26} 8,${mid + 14} Z"
-              fill="url(#gr)" stroke="#475569" stroke-width="1.6"/>
-        <rect x="8" y="${mid - 3}" width="6" height="22" rx="2" fill="#0f1115"/>
-      ` : ''}
-      <!-- Trigger guard & grip -->
-      <path d="M ${gripX},${mid + barrelH - 7} L ${gripX + 20},${mid + barrelH - 7} L ${gripX + 14},${mid + barrelH + 26} L ${gripX - 6},${mid + barrelH + 25} Z"
-            fill="url(#gr)" stroke="#52525b" stroke-width="1.6"/>
-      <path d="M ${gripX + 18},${mid + barrelH - 6} Q ${gripX + 34},${mid + barrelH + 10} ${gripX + 18},${mid + barrelH + 10}"
-            fill="none" stroke="#64748b" stroke-width="2.2"/>
-      <!-- Lower frame / under-barrel -->
-      <rect x="${stockStart + 8}" y="${mid + 3}" width="${frameEnd - stockStart - 8}" height="${Math.max(9, barrelH * 0.55)}" rx="3"
-            fill="#1f232b" stroke="#3f4451" stroke-width="1.5"/>
-      ${pump ? `
-        <rect x="${vw * 0.48}" y="${mid + 4}" width="${vw * 0.25}" height="13" rx="3" fill="#18191e" stroke="#4b5563" stroke-width="1.6"/>
-        ${[0,1,2,3,4].map(i => `<line x1="${vw * 0.50 + i * 10}" y1="${mid + 5}" x2="${vw * 0.50 + i * 10}" y2="${mid + 16}" stroke="#334155" stroke-width="2"/>`).join('')}
-      ` : ''}
-      <!-- Upper slide / barrel -->
-      <rect x="${stockStart}" y="${mid - 11}" width="${muzzleX - stockStart}" height="${barrelH * 0.72}" rx="3.5"
-            fill="url(#sl)" stroke="#94a3b8" stroke-width="1.4"/>
-      <line x1="${stockStart + 6}" y1="${mid - 8}" x2="${muzzleX - 10}" y2="${mid - 8}" stroke="#ffffff" stroke-opacity="0.32" stroke-width="1.2"/>
-      <!-- Slide serrations -->
-      ${[0,1,2,3].map(i => `<line x1="${stockStart + 10 + i * 5}" y1="${mid - 9}" x2="${stockStart + 8 + i * 5}" y2="${mid + 2}" stroke="#111318" stroke-width="1.6"/>`).join('')}
-      <!-- Ejection port & accent -->
-      <rect x="${vw * 0.42}" y="${mid - 9}" width="${Math.min(26, vw * 0.16)}" height="6" rx="1.5" fill="#0f172a" stroke="${accent}" stroke-width="1"/>
-      ${scope ? `
-        <rect x="${vw * 0.34}" y="${mid - 25}" width="${vw * 0.28}" height="11" rx="3" fill="#181b22" stroke="#94a3b8" stroke-width="1.5"/>
-        <rect x="${vw * 0.39}" y="${mid - 14}" width="5" height="4" fill="#475569"/>
-        <rect x="${vw * 0.54}" y="${mid - 14}" width="5" height="4" fill="#475569"/>
-        <circle cx="${vw * 0.62}" cy="${mid - 19.5}" r="3.5" fill="${accent}" opacity="0.85"/>
-      ` : ''}
-      <!-- Front sight -->
-      <rect x="${muzzleX - 9}" y="${mid - 15}" width="5" height="5" rx="1" fill="${accent}"/>
+      <g stroke="#080a0f" stroke-width="2" stroke-linejoin="round">
+        ${stock ? `
+          <path d="M 8,${mid - 5} L 54,${mid - 9} L 54,${mid + 12} L 20,${mid + 25} Q 9,${mid + 26} 8,${mid + 14} Z" fill="url(#gr)"/>
+          <rect x="8" y="${mid - 4}" width="6" height="22" rx="2" fill="#090b0f"/>
+          <rect x="20" y="${mid + 2}" width="18" height="7" rx="2" fill="#090b0f" opacity="0.65"/>
+        ` : ''}
+        <path d="M ${gripX + 2},${mid + barrelH - 7} L ${gripX + 22},${mid + barrelH - 7} L ${gripX + 15},${mid + barrelH + 28} L ${gripX - 6},${mid + barrelH + 27} Z" fill="url(#gr)"/>
+        <rect x="${gripX - 7}" y="${mid + barrelH + 23}" width="24" height="5" rx="1.5" fill="#334155"/>
+        <path d="M ${gripX + 20},${mid + barrelH - 6} Q ${gripX + 38},${mid + barrelH + 11} ${gripX + 20},${mid + barrelH + 11}" fill="none" stroke="#64748b" stroke-width="2.4"/>
+        ${variant === 'smg' || len >= 6 ? `
+          <path d="M ${vw * 0.49},${mid + 9} L ${vw * 0.49 + 14},${mid + 9} L ${vw * 0.49 + 19},${mid + 34} L ${vw * 0.49 + 4},${mid + 34} Z" fill="#1e2430"/>
+        ` : ''}
+        <rect x="${stockStart + 8}" y="${mid + 2}" width="${frameEnd - stockStart - 8}" height="${Math.max(10, barrelH * 0.56)}" rx="3" fill="#1b2029"/>
+        ${pump ? `
+          <rect x="${vw * 0.47}" y="${mid + 4}" width="${vw * 0.26}" height="14" rx="3" fill="#27272a"/>
+          ${[0,1,2,3,4,5].map(i => `<line x1="${vw * 0.49 + i * 9}" y1="${mid + 5}" x2="${vw * 0.49 + i * 9}" y2="${mid + 17}" stroke="#090b0f" stroke-width="2"/>`).join('')}
+        ` : ''}
+        <rect x="${stockStart}" y="${mid - 12}" width="${muzzleX - stockStart - (len >= 6 ? 12 : 0)}" height="${barrelH * 0.72}" rx="3" fill="url(#sl)"/>
+        ${len >= 6 ? `<rect x="${muzzleX - 18}" y="${mid - 9}" width="18" height="9" rx="2" fill="#272c36"/>` : ''}
+        ${scope ? `
+          <rect x="${vw * 0.33}" y="${mid - 27}" width="${vw * 0.29}" height="12" rx="3" fill="#161922"/>
+          <rect x="${vw * 0.38}" y="${mid - 15}" width="5" height="4" fill="#475569"/>
+          <rect x="${vw * 0.53}" y="${mid - 15}" width="5" height="4" fill="#475569"/>
+          <circle cx="${vw * 0.61}" cy="${mid - 21}" r="4.2" fill="url(#gl)"/>
+        ` : ''}
+        <rect x="${muzzleX - 10}" y="${mid - 16}" width="5" height="5" rx="1" fill="${accent}"/>
+      </g>
+      <line x1="${stockStart + 6}" y1="${mid - 9}" x2="${muzzleX - 14}" y2="${mid - 9}" stroke="#ffffff" stroke-opacity="0.38" stroke-width="1.3"/>
+      ${[0,1,2,3].map(i => `<line x1="${stockStart + 10 + i * 5}" y1="${mid - 10}" x2="${stockStart + 8 + i * 5}" y2="${mid + 2}" stroke="#090b10" stroke-width="1.7"/>`).join('')}
+      <rect x="${vw * 0.42}" y="${mid - 9}" width="${Math.min(26, vw * 0.16)}" height="6" rx="1.5" fill="#0b101b" stroke="${accent}" stroke-width="1.1"/>
+      <line x1="${gripX + 2}" y1="${mid + barrelH}" x2="${gripX + 13}" y2="${mid + barrelH + 20}" stroke="${accent}" stroke-opacity="0.45" stroke-width="1.2"/>
     `);
   }
 
   function ammoSvg(bandCol, label, rounds) {
     return svgUri(100, 50, `
-      <defs><linearGradient id="bx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#334155"/><stop offset="1" stop-color="#111827"/></linearGradient></defs>
-      <rect x="6" y="6" width="88" height="38" rx="4" fill="url(#bx)" stroke="#64748b" stroke-width="2"/>
-      <rect x="6" y="6" width="88" height="13" rx="2" fill="${bandCol}"/>
+      <defs>
+        <linearGradient id="bx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4252"/><stop offset="1" stop-color="#11151d"/></linearGradient>
+        <linearGradient id="br" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b45309"/><stop offset="0.5" stop-color="#fcd34d"/><stop offset="1" stop-color="#92400e"/></linearGradient>
+      </defs>
+      <rect x="6" y="6" width="88" height="38" rx="4" fill="url(#bx)" stroke="#090b10" stroke-width="2.2"/>
+      <rect x="7.5" y="7.5" width="85" height="35" rx="3" fill="none" stroke="#94a3b8" stroke-opacity="0.45" stroke-width="1"/>
+      <rect x="7" y="7" width="86" height="13" rx="2.5" fill="${bandCol}"/>
+      <line x1="8" y1="20" x2="92" y2="20" stroke="#090b10" stroke-width="1.4"/>
       ${Array.from({ length: rounds }, (_, i) => {
         const x = 14 + i * ((72 / rounds) | 0);
-        return `<rect x="${x}" y="25" width="7" height="14" rx="2" fill="#d97706" stroke="#fde68a" stroke-width="0.8"/>
-                <rect x="${x + 1}" y="22" width="5" height="4" rx="2" fill="#f59e0b"/>`;
+        return `<rect x="${x}" y="25" width="7.5" height="14" rx="1.8" fill="url(#br)" stroke="#090b10" stroke-width="1"/>
+                <path d="M ${x + 1},25 L ${x + 3.75},21 L ${x + 6.5},25 Z" fill="#f97316"/>`;
       }).join('')}
-      <text x="50" y="15.5" text-anchor="middle" font-family="Consolas" font-size="8.5" font-weight="bold" fill="#090d16">${label}</text>
+      <text x="50" y="16.5" text-anchor="middle" font-family="Consolas" font-size="8.5" font-weight="bold" fill="#070a10">${label}</text>
     `);
   }
 
   function sprayCanSvg() {
     return svgUri(50, 100, `
-      <defs><linearGradient id="can" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b7265"/><stop offset="0.45" stop-color="#b6bca9"/><stop offset="1" stop-color="#484d42"/></linearGradient></defs>
-      <rect x="13" y="20" width="24" height="72" rx="6" fill="url(#can)" stroke="#9ca3af" stroke-width="1.4"/>
-      <path d="M 15,20 Q 25,11 35,20 Z" fill="#9ca3af"/>
-      <rect x="20" y="7" width="10" height="7" rx="1.5" fill="#e5e7eb"/>
-      <rect x="26" y="9" width="3" height="3" fill="#18181b"/>
-      <rect x="13" y="42" width="24" height="22" fill="#1b4332" opacity="0.92"/>
-      <path d="M 23,47 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4 v-4 h4 z" fill="#4ade80"/>
+      <defs>
+        <linearGradient id="can" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b5349"/><stop offset="0.38" stop-color="#d1d8c5"/><stop offset="0.72" stop-color="#8b9482"/><stop offset="1" stop-color="#343a31"/></linearGradient>
+      </defs>
+      <g stroke="#080a0f" stroke-width="1.8" stroke-linejoin="round">
+        <rect x="13" y="21" width="24" height="71" rx="6" fill="url(#can)"/>
+        <path d="M 14,22 Q 25,11 36,22 Z" fill="#cbd5e1"/>
+        <rect x="20" y="7" width="10" height="8" rx="1.5" fill="#f1f5f9"/>
+      </g>
+      <rect x="26" y="9" width="3.5" height="3.5" rx="0.5" fill="#18181b"/>
+      <rect x="14" y="40" width="22" height="26" fill="#14532d" opacity="0.95"/>
+      <path d="M 23,46 h4 v5 h5 v4 h-5 v5 h-4 v-5 h-5 v-4 h5 z" fill="#4ade80" stroke="#dcfce7" stroke-width="0.6"/>
+      <line x1="18" y1="24" x2="18" y2="87" stroke="#ffffff" stroke-opacity="0.32" stroke-width="1.6"/>
     `);
   }
 
   function grenadeSvg(col, hi, label) {
     return svgUri(50, 100, `
-      <defs><linearGradient id="grn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${col}"/><stop offset="0.4" stop-color="${hi}"/><stop offset="1" stop-color="#18181b"/></linearGradient></defs>
-      <rect x="19" y="16" width="12" height="10" rx="2" fill="#94a3b8"/>
-      <circle cx="34" cy="21" r="6" fill="none" stroke="#e2e8f0" stroke-width="2"/>
-      <path d="M 25,16 L 37,22 L 38,56 L 34,58 L 32,26 Z" fill="#cbd5e1" stroke="#475569" stroke-width="1"/>
-      <rect x="11" y="26" width="28" height="58" rx="12" fill="url(#grn)" stroke="#64748b" stroke-width="1.5"/>
-      <rect x="11" y="46" width="28" height="10" fill="rgba(0,0,0,0.4)"/>
-      <text x="25" y="54" text-anchor="middle" font-family="Consolas" font-size="7.5" font-weight="bold" fill="#f8fafc">${label}</text>
+      <defs>
+        <linearGradient id="grn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${col}"/><stop offset="0.38" stop-color="${hi}"/><stop offset="1" stop-color="#111318"/></linearGradient>
+      </defs>
+      <g stroke="#080a0f" stroke-width="1.8" stroke-linejoin="round">
+        <rect x="19" y="15" width="12" height="11" rx="2" fill="#94a3b8"/>
+        <circle cx="34" cy="20" r="6" fill="none" stroke="#e2e8f0" stroke-width="2.2"/>
+        <path d="M 25,15 L 38,22 L 39,57 L 34,59 L 32,26 Z" fill="#cbd5e1"/>
+        <rect x="11" y="26" width="28" height="59" rx="12" fill="url(#grn)"/>
+      </g>
+      <line x1="12" y1="40" x2="38" y2="40" stroke="#090b10" stroke-opacity="0.45" stroke-width="1.4"/>
+      <line x1="12" y1="68" x2="38" y2="68" stroke="#090b10" stroke-opacity="0.45" stroke-width="1.4"/>
+      <rect x="12" y="47" width="26" height="12" fill="rgba(0,0,0,0.52)"/>
+      <text x="25" y="55.5" text-anchor="middle" font-family="Consolas" font-size="7.5" font-weight="bold" fill="#f8fafc">${label}</text>
     `);
   }
 
@@ -193,14 +240,15 @@
       return `
         <g transform="translate(${25 + dx}, 56) rotate(${rot})">
           <path d="M 0,28 Q -2,0 0,-34" fill="none" stroke="${dark}" stroke-width="2.6"/>
-          <path d="M 0,-34 Q -13,-18 -8,-2 Q -4,6 0,2 Q 4,6 8,-2 Q 13,-18 0,-34 Z" fill="${mid}" stroke="${hi}" stroke-width="0.9"/>
-          <path d="M 0,-10 Q -15,2 -11,16 Q -5,22 0,15 Q 5,22 11,16 Q 15,2 0,-10 Z" fill="${mid}" stroke="${hi}" stroke-width="0.9"/>
-          <line x1="0" y1="-26" x2="0" y2="18" stroke="${hi}" stroke-width="0.9" opacity="0.65"/>
+          <path d="M 0,-34 Q -14,-18 -8,-1 Q -4,7 0,2 Q 4,7 8,-1 Q 14,-18 0,-34 Z" fill="${mid}" stroke="#080a0f" stroke-width="1.3"/>
+          <path d="M 0,-10 Q -15,3 -11,17 Q -5,23 0,16 Q 5,23 11,17 Q 15,3 0,-10 Z" fill="${mid}" stroke="#080a0f" stroke-width="1.3"/>
+          <line x1="0" y1="-26" x2="0" y2="18" stroke="${hi}" stroke-width="1.1" opacity="0.75"/>
         </g>`;
     }).join('');
     return svgUri(50, 100, `
       ${sprigs}
-      <rect x="17" y="76" width="16" height="8" rx="2" fill="#78716c" stroke="#d6d3d1" stroke-width="1"/>
+      <rect x="16" y="75" width="18" height="9" rx="2.5" fill="#92400e" stroke="#080a0f" stroke-width="1.5"/>
+      <line x1="17" y1="78" x2="33" y2="78" stroke="#fde68a" stroke-opacity="0.45" stroke-width="1"/>
     `);
   }
 
@@ -211,16 +259,16 @@
       const c2 = kind === 'prime_koi' ? '#fef08a' : '#bae6fd';
       return svgUri(vw, vh, `
         <defs><linearGradient id="fish" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c1}"/></linearGradient></defs>
-        <path d="M ${vw * 0.16},${vh * 0.5} L ${vw * 0.05},${vh * 0.20} L ${vw * 0.10},${vh * 0.5} L ${vw * 0.05},${vh * 0.80} Z" fill="${c1}" opacity="0.88"/>
-        <ellipse cx="${vw * 0.55}" cy="${vh * 0.5}" rx="${vw * 0.36}" ry="${vh * 0.28}" fill="url(#fish)" stroke="#e2e8f0" stroke-width="1.5"/>
-        <circle cx="${vw * 0.78}" cy="${vh * 0.42}" r="${vh * 0.06}" fill="#0f172a"/>
+        <g stroke="#080a0f" stroke-width="1.8" stroke-linejoin="round"><path d="M ${vw * 0.17},${vh * 0.5} L ${vw * 0.04},${vh * 0.18} L ${vw * 0.11},${vh * 0.5} L ${vw * 0.04},${vh * 0.82} Z" fill="${c1}"/><path d="M ${vw * 0.45},${vh * 0.25} L ${vw * 0.58},${vh * 0.12} L ${vw * 0.64},${vh * 0.28} Z" fill="${c1}"/><ellipse cx="${vw * 0.56}" cy="${vh * 0.5}" rx="${vw * 0.36}" ry="${vh * 0.28}" fill="url(#fish)"/></g>
+        <circle cx="${vw * 0.78}" cy="${vh * 0.42}" r="${vw * 0.055}" fill="#0f172a"/><circle cx="${vw * 0.79}" cy="${vh * 0.40}" r="${vw * 0.02}" fill="#ffffff"/>
       `);
     }
     const c1 = kind === 'gold' ? '#fef08a' : kind === 'amber' ? '#f59e0b' : '#f8fafc';
     const c2 = kind === 'gold' ? '#ca8a04' : kind === 'amber' ? '#78350f' : '#94a3b8';
     return svgUri(50, 50, `
       <defs><radialGradient id="eg" cx="35%" cy="30%"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient></defs>
-      <ellipse cx="25" cy="26" rx="13" ry="17" fill="url(#eg)" stroke="#1e293b" stroke-width="1.5"/>
+      <ellipse cx="25" cy="26" rx="13" ry="17" fill="url(#eg)" stroke="#080a0f" stroke-width="2"/>
+      <ellipse cx="21" cy="19" rx="3.5" ry="5.5" transform="rotate(-18 21 19)" fill="#ffffff" opacity="0.45"/>
     `);
   }
 
@@ -228,9 +276,9 @@
     handgun:         gunSvg(3, '#cbd5e1', '#64748b', '#452b1f', '#38bdf8', 22, false, false, false),
     punisher:        gunSvg(3, '#94a3b8', '#475569', '#1e293b', '#a855f7', 22, false, false, false),
     blacktail:       gunSvg(3, '#475569', '#1e293b', '#27272a', '#f43f5e', 21, false, false, false),
-    red9:            gunSvg(4, '#9ca3af', '#4b5563', '#5c2d16', '#f59e0b', 22, true,  false, false),
-    tmp:             gunSvg(3, '#64748b', '#334155', '#18181b', '#22d3ee', 25, false, true,  false),
-    broken_butterfly:gunSvg(4, '#e2e8f0', '#94a3b8', '#6b3a1e', '#facc15', 20, false, false, false),
+    red9:            gunSvg(4, '#9ca3af', '#4b5563', '#5c2d16', '#f59e0b', 22, true,  false, false, 'revolver'),
+    tmp:             gunSvg(3, '#64748b', '#334155', '#18181b', '#22d3ee', 25, false, true,  false, 'smg'),
+    broken_butterfly:gunSvg(4, '#e2e8f0', '#94a3b8', '#6b3a1e', '#facc15', 20, false, false, false, 'revolver'),
     killer7:         gunSvg(4, '#d1d5db', '#6b7280', '#18181b', '#ef4444', 24, false, true,  false),
     striker:         gunSvg(5, '#71717a', '#3f3f46', '#18181b', '#fb923c', 26, false, false, true),
     mine_thrower:    gunSvg(5, '#52525b', '#27272a', '#3f6212', '#10b981', 26, true,  true,  false),

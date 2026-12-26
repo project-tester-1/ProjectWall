@@ -21,6 +21,99 @@
   const particles = [];
   let mx = W * 0.5, my = H * 0.5, lastMoveAt = 0;
 
+  // --- WebAudio Firecracker & Sparkle Crackle SFX ---
+  let audioCtx = null, noiseBuf = null, sfxEnabled = true, lastTrailSfxAt = 0;
+
+  function ensureAudio() {
+    if (!sfxEnabled) return null;
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+        const len = Math.max(1, (audioCtx.sampleRate * 0.08) | 0);
+        noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.6);
+        }
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    } catch { return null; }
+  }
+
+  function triggerCrackPop(ac, when, freq, q, gainAmt, dur, panVal) {
+    if (!noiseBuf) return;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(freq, when);
+    bp.Q.setValueAtTime(q, when);
+
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(gainAmt, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0005, when + dur);
+
+    src.connect(bp);
+    if (typeof ac.createStereoPanner === 'function') {
+      const pan = ac.createStereoPanner();
+      pan.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, panVal)), when);
+      bp.connect(pan);
+      pan.connect(g);
+    } else {
+      bp.connect(g);
+    }
+    g.connect(ac.destination);
+    src.start(when);
+    src.stop(when + dur + 0.01);
+  }
+
+  function playCrackerBurst(normX) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      const pan = (normX - 0.5) * 1.4;
+
+      // Crisp launch pop thump
+      const thump = ac.createOscillator(), tg = ac.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(195, now);
+      thump.frequency.exponentialRampToValueAtTime(52, now + 0.075);
+      tg.gain.setValueAtTime(0.11, now);
+      tg.gain.exponentialRampToValueAtTime(0.0008, now + 0.085);
+      thump.connect(tg); tg.connect(ac.destination);
+      thump.start(now); thump.stop(now + 0.09);
+
+      // Multi-pop firecracker crackle cascade
+      const pops = 11;
+      for (let i = 0; i < pops; i++) {
+        const delay = i * 0.018 + Math.random() * 0.045;
+        const freq = 1900 + Math.random() * 4400;
+        const gainAmt = (0.095 - i * 0.005) * (0.65 + Math.random() * 0.55);
+        triggerCrackPop(ac, now + delay, freq, 2.8 + Math.random() * 3.5, Math.max(0.025, gainAmt), 0.032 + Math.random() * 0.028, pan + (Math.random() - 0.5) * 0.5);
+      }
+    } catch {}
+  }
+
+  function playSparkleTick(normX, speed) {
+    const nowMs = performance.now();
+    if (nowMs - lastTrailSfxAt < 58 || speed < 10) return;
+    lastTrailSfxAt = nowMs;
+    const ac = ensureAudio();
+    if (!ac || ac.state !== 'running') return;
+    try {
+      const now = ac.currentTime;
+      const pan = (normX - 0.5) * 1.2;
+      const freq = 2600 + Math.random() * 3800;
+      const amp = Math.min(0.045, 0.014 + speed * 0.00055);
+      triggerCrackPop(ac, now, freq, 4.2, amp, 0.024, pan);
+    } catch {}
+  }
+
   function spawn(x, y, vx, vy, count) {
     const pal = PALETTES[palIdx].cols;
     for (let i = 0; i < count; i++) {
@@ -44,14 +137,22 @@
     mx = e.clientX; my = e.clientY;
     lastMoveAt = performance.now();
     spawn(mx, my, vx * 0.25, vy * 0.25, 5);
+    playSparkleTick(mx / Math.max(1, W), Math.hypot(vx, vy));
   });
   window.addEventListener('mousedown', e => {
-    spawn(e.clientX, e.clientY, 0, 0, 44);
+    if (e.target.closest('.hud')) return;
+    spawn(e.clientX, e.clientY, 0, 0, 48);
+    playCrackerBurst(e.clientX / Math.max(1, W));
   });
 
   document.getElementById('palBtn').onclick = () => {
     palIdx = (palIdx + 1) % PALETTES.length;
     document.getElementById('palBtn').textContent = 'PALETTE: ' + PALETTES[palIdx].name;
+  };
+  document.getElementById('sfxBtn').onclick = () => {
+    sfxEnabled = !sfxEnabled;
+    document.getElementById('sfxBtn').textContent = sfxEnabled ? 'SFX: ON' : 'SFX: OFF';
+    if (sfxEnabled) playCrackerBurst(0.5);
   };
   document.getElementById('clrBtn').onclick = () => {
     particles.length = 0;

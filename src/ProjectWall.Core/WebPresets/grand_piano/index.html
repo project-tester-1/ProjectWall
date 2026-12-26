@@ -8,23 +8,77 @@
 </head>
 <body>
   <canvas id="aura-canvas"></canvas>
-  <div class="piano-shell" id="shell">
-    <div class="top-bar">
-      <div class="brand">Concert Studio Grand &bull; <span id="rangeText">C3 – F5</span></div>
-      <div class="controls">
-        <button class="btn" id="octDownBtn">OCT &minus;</button>
-        <button class="btn" id="octUpBtn">OCT +</button>
-        <button class="btn active" id="sustainBtn">SUSTAIN: ON</button>
-        <button class="btn" id="demoBtn">DEMO: OFF</button>
-        <button class="btn active" id="labelsBtn">LABELS</button>
-        <button class="btn" id="muteBtn">AUDIO: ON</button>
+  <div class="piano-chassis" id="shell">
+    <div class="wood-cheek left"></div>
+    <div class="wood-cheek right"></div>
+
+    <div class="chassis-inner">
+      <div class="panel-header">
+        <div class="brand-badge">
+          <div class="badge-mark">A-23</div>
+          <div class="badge-copy">
+            <span class="badge-title">STUDIO VIRTUAL PIANO</span>
+            <span class="badge-sub" id="rangeText">C3 &ndash; F5</span>
+          </div>
+        </div>
+
+        <div class="ctrl-cluster">
+          <button class="hw-btn active" id="labelsBtn" title="Toggle Key Labels">
+            <span class="led"></span>
+            <span class="hw-lbl">KEYS</span>
+          </button>
+          <button class="hw-btn active" id="toneBtn" title="Cycle Piano Tone">
+            <span class="led"></span>
+            <span class="hw-lbl" id="toneLabel">GRAND</span>
+          </button>
+          <button class="hw-btn active" id="sustainBtn" title="Toggle Sustain Pedal (Space)">
+            <span class="led"></span>
+            <span class="hw-lbl">SUSTAIN</span>
+          </button>
+        </div>
+
+        <div class="lcd-bezel">
+          <div class="lcd-screen">
+            <div class="lcd-top">
+              <span id="lcdTone">CONCERT GRAND</span>
+              <span id="lcdFlags">SUS &bull; 110 BPM</span>
+            </div>
+            <div class="lcd-main" id="lastNoteText">READY</div>
+          </div>
+        </div>
+
+        <div class="ctrl-cluster">
+          <div class="step-pair">
+            <button class="hw-btn mini" id="octDownBtn" title="Octave Down">OCT &minus;</button>
+            <button class="hw-btn mini" id="octUpBtn" title="Octave Up">OCT +</button>
+          </div>
+          <button class="hw-btn" id="metroBtn" title="Toggle Metronome">
+            <span class="led" id="metroLed"></span>
+            <span class="hw-lbl" id="metroLabel">METRO</span>
+          </button>
+          <button class="hw-btn" id="demoBtn" title="Auto-Play Demo">
+            <span class="led"></span>
+            <span class="hw-lbl">DEMO</span>
+          </button>
+          <button class="hw-btn active" id="muteBtn" title="Toggle Audio">
+            <span class="led"></span>
+            <span class="hw-lbl" id="muteLabel">AUDIO</span>
+          </button>
+        </div>
       </div>
-    </div>
-    <div class="felt-strip"></div>
-    <div class="keyboard" id="keyboard"></div>
-    <div class="pedal-bar">
-      <span>Click or drag across keys &bull; Space toggles Sustain (in window)</span>
-      <span id="lastNoteText">Ready</span>
+
+      <div class="keybed-recess">
+        <div class="felt-strip"></div>
+        <div class="keyboard" id="keyboard"></div>
+      </div>
+
+      <div class="panel-footer">
+        <span>Click or drag across keys &bull; Space toggles Sustain (in window)</span>
+        <div class="vol-wrap">
+          <span>VOL</span>
+          <input type="range" id="volSlider" min="0.1" max="1" step="0.05" value="0.75">
+        </div>
+      </div>
     </div>
   </div>
   <script src="js/main.js"></script>
