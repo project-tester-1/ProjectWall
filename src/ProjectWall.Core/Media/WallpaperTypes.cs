@@ -48,7 +48,7 @@ public static class InteractivePresets
         new InteractivePreset(
             Id: "liquid_aurora",
             Name: "Liquid Aurora",
-            Description: "Water-like ripples, opaque aurora silk ribbons, and neon star cursor glow.",
+            Description: "Glossy flowing neon liquid ribbons on deep OLED black with cursor swirl and click pulse.",
             ShaderKey: "liquid_aurora",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,
@@ -56,7 +56,7 @@ public static class InteractivePresets
         new InteractivePreset(
             Id: "cyber_horizon",
             Name: "Cyber Horizon",
-            Description: "Synthwave sun above a Neo-Brutalist perspective grid with cursor parallax.",
+            Description: "Golden sunset over a forward-flowing sea of glowing clouds, sun rays, and dark mountain ridges.",
             ShaderKey: "cyber_horizon",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,

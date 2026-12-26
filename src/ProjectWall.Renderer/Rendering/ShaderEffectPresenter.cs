@@ -257,10 +257,10 @@ internal sealed class ShaderEffectPresenter : IDisposable
             """,
 
         ["liquid_aurora"] = CommonHeader + """
-            float valueNoise(float2 p) {
-                float2 i = floor(p);
+            float quinticNoise(float2 p) {
+                float2 i = floor(p) + float2(17.31, 41.17);
                 float2 f = frac(p);
-                float2 u = f * f * (3.0 - 2.0 * f);
+                float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
                 float a = hash21(i);
                 float b = hash21(i + float2(1.0, 0.0));
                 float c = hash21(i + float2(0.0, 1.0));
@@ -268,142 +268,287 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
             }
 
-            float smoothFbm(float2 p) {
+            float fluidFbm(float2 p) {
                 float v = 0.0;
-                float a = 0.52;
+                float a = 0.58;
                 float2x2 rot = float2x2(0.80, 0.60, -0.60, 0.80);
                 [unroll]
-                for (int i = 0; i < 4; i++) {
-                    v += a * valueNoise(p);
-                    p = mul(rot, p) * 2.05 + float2(17.1, 31.7);
-                    a *= 0.5;
+                for (int i = 0; i < 3; i++) {
+                    v += a * (quinticNoise(p) - 0.5);
+                    p = mul(rot, p) * 1.92 + float2(11.3, 27.9);
+                    a *= 0.38;
                 }
                 return v;
             }
 
-            float3 sampleAuroraSky(float2 uv, float2 cursor, float2 clickPt, float t, float aspect) {
-                // Deep Arctic gradient + soft Milky Way glow band
-                float3 sky = lerp(float3(0.010, 0.020, 0.055), float3(0.028, 0.075, 0.145), pow(saturate(uv.y / 0.72), 1.4));
-                float mw = exp(-pow((uv.y - (0.38 - (uv.x - 0.5) * 0.45)) * 4.5, 2.0));
-                sky += float3(0.025, 0.045, 0.085) * mw;
+            float evalLiquid(float2 p, float t, out float2 q, out float2 r) {
+                q = float2(
+                    fluidFbm(p * 0.88 + float2(t * 0.13, -t * 0.08)),
+                    fluidFbm(p * 0.88 + float2(-t * 0.10 + 5.2, t * 0.12 + 1.7))
+                );
+                q += 0.20 * float2(sin(p.y * 1.25 + t * 0.30), cos(p.x * 1.15 - t * 0.25));
 
-                // Twinkling northern night stars
-                float2 starCell = uv * float2(aspect * 88.0, 88.0);
-                float2 sid = floor(starCell);
-                float sr = hash21(sid);
-                if (sr > 0.962) {
-                    float sd = length(frac(starCell) - 0.5);
-                    float tw = 0.55 + 0.45 * sin(t * (2.2 + sr * 4.0) + sr * 50.0);
-                    sky += float3(0.82, 0.92, 1.0) * smoothstep(0.20, 0.02, sd) * tw * 0.75 * Intensity;
-                }
+                float2 p1 = p + 1.38 * q;
+                r = float2(
+                    fluidFbm(p1 * 1.10 + float2(-t * 0.15 + 3.4, t * 0.11 + 8.1)),
+                    fluidFbm(p1 * 1.10 + float2(t * 0.12 + 9.2, -t * 0.14 + 2.8))
+                );
+                r += 0.14 * float2(sin(q.y * 3.8 - t * 0.32), cos(q.x * 3.8 + t * 0.28));
 
-                // Volumetric multi-curtain Aurora Borealis ribbons
-                float2 p = float2((uv.x - 0.5) * aspect, uv.y);
-                float2 c = float2((cursor.x - 0.5) * aspect, cursor.y);
-                float cursorPull = CursorReactive > 0.5 ? exp(-dot(p - c, p - c) * 9.5) : 0.0;
-                float clickShimmer = (ClickAge < 2.0) ? exp(-abs(length(p - float2((clickPt.x - 0.5) * aspect, clickPt.y)) - ClickAge * 0.5) * 14.0) * exp(-ClickAge * 1.8) : 0.0;
-
-                float3 aurora = float3(0.0, 0.0, 0.0);
-                [loop]
-                for (int layer = 0; layer < 18; layer++) {
-                    float fl = (float)layer / 17.0;
-                    float ySample = uv.y + fl * 0.24;
-                    float bandCenter = 0.40
-                        + 0.075 * sin(p.x * 2.4 + t * 0.45 + fl * 1.4)
-                        + 0.045 * cos(p.x * 5.2 - t * 0.65);
-
-                    if (CursorReactive > 0.5) {
-                        bandCenter += (c.y - uv.y) * cursorPull * 0.22;
-                    }
-
-                    float distToCurtain = abs(ySample - bandCenter);
-                    float waveField = smoothFbm(float2(p.x * 3.8 + fl * 0.9 + t * 0.22, t * 0.18 + fl * 2.1));
-                    float rayColumn = smoothFbm(float2(p.x * 16.0 - t * 0.35 + fl * 0.4, fl * 3.0));
-
-                    float curtainShape = exp(-distToCurtain * (13.0 - fl * 5.0)) * smoothstep(0.28, 0.78, waveField);
-                    float verticalBeam = (0.45 + 0.85 * rayColumn) * exp(-fl * 1.55);
-
-                    // Emerald base -> teal mid -> violet-magenta top fringe
-                    float3 baseGreen = float3(0.10, 0.98, 0.56);
-                    float3 midTeal = lerp(float3(0.14, 0.82, 0.98), AccentColor.rgb, 0.35);
-                    float3 topViolet = float3(0.68, 0.26, 0.96);
-                    float3 ribbonCol = lerp(baseGreen, midTeal, smoothstep(0.05, 0.45, fl));
-                    ribbonCol = lerp(ribbonCol, topViolet, smoothstep(0.45, 0.95, fl));
-
-                    aurora += ribbonCol * curtainShape * verticalBeam * (0.28 + cursorPull * 0.32 + clickShimmer * 0.45);
-                }
-
-                return sky + aurora * 1.45 * Intensity;
+                float2 p2 = p + 1.48 * r + 0.32 * q;
+                float f = fluidFbm(p2 * 1.05 + float2(t * 0.09, -t * 0.07));
+                f += 0.26 * sin(p2.x * 1.55 - p2.y * 1.25 + f * 3.0 + t * 0.24);
+                return f;
             }
 
             float4 main(PSIn input) : SV_TARGET {
                 float aspect = Resolution.x / max(Resolution.y, 1.0);
-                float2 uv = input.uv;
-                float t = Time * Speed * 0.75;
-                float horizon = 0.68;
+                float2 p = (input.uv - 0.5) * float2(aspect, 1.0) * 1.85;
+                float2 cursor = (Mouse.xy - 0.5) * float2(aspect, 1.0) * 1.85;
+                float2 clickP = (Mouse.zw - 0.5) * float2(aspect, 1.0) * 1.85;
+                float t = Time * Speed * 0.85;
 
-                float3 col;
-                if (uv.y < horizon) {
-                    col = sampleAuroraSky(uv, Mouse.xy, Mouse.zw, t, aspect);
-                    // Crisp dark alpine ridge + subtle pine silhouette near horizon
-                    float ridge = horizon - (0.045 * smoothFbm(float2(uv.x * 7.5 + 1.3, 2.0)) + 0.022 * abs(sin(uv.x * 14.0)) + 0.008 * abs(sin(uv.x * 75.0)));
-                    if (uv.y > ridge) {
-                        col = lerp(col * 0.15, float3(0.008, 0.015, 0.028), smoothstep(ridge, ridge + 0.012, uv.y));
-                    }
-                } else {
-                    // Calm dark fjord lake reflection of the aurora sky
-                    float depth = (uv.y - horizon) / (1.0 - horizon);
-                    float rippleX = sin(uv.y * 120.0 - t * 2.6 + uv.x * 18.0) * 0.006 * (0.25 + depth);
-                    float rippleY = cos(uv.y * 85.0 + t * 2.0) * 0.004 * depth;
-                    float2 reflUv = float2(uv.x + rippleX, saturate(horizon - (uv.y - horizon) * 1.05 + rippleY));
-                    float3 refl = sampleAuroraSky(reflUv, Mouse.xy, Mouse.zw, t, aspect);
-                    float fresnel = lerp(0.55, 0.28, depth);
-                    col = lerp(float3(0.006, 0.014, 0.032), refl, fresnel);
+                float cursorGlow = 0.0;
+                float clickPulse = 0.0;
+                if (CursorReactive > 0.5) {
+                    float2 toP = p - cursor;
+                    float dc = length(toP);
+                    float swirlInfluence = exp(-dc * dc * 2.3);
+                    float angle = swirlInfluence * 1.15;
+                    float sa = sin(angle);
+                    float ca = cos(angle);
+                    float2 rotated = float2(toP.x * ca - toP.y * sa, toP.x * sa + toP.y * ca);
+                    p = cursor + lerp(toP, rotated * (1.0 - 0.14 * swirlInfluence), swirlInfluence);
+                    cursorGlow = exp(-dc * 2.4);
 
-                    if (CursorReactive > 0.5) {
-                        float dClick = length((uv - Mouse.zw) * float2(aspect, 1.0));
-                        float ring = exp(-abs(dClick - ClickAge * 0.35) * 42.0) * exp(-ClickAge * 2.0);
-                        col += float3(0.20, 0.95, 0.72) * ring * 0.45 * Intensity;
+                    if (ClickAge < 2.4) {
+                        float2 fromClick = p - clickP;
+                        float dClick = length(fromClick);
+                        float radius = ClickAge * 0.85;
+                        float wave = exp(-abs(dClick - radius) * 7.5) * exp(-ClickAge * 1.55);
+                        float2 dirClick = fromClick / max(dClick, 1e-4);
+                        p += dirClick * sin((dClick - radius) * 18.0) * wave * 0.085;
+                        clickPulse = wave;
                     }
                 }
 
+                float2 q, r, qUnused, rUnused;
+                float eps = 0.009;
+                float f0 = evalLiquid(p, t, q, r);
+                float fx = evalLiquid(p + float2(eps, 0.0), t, qUnused, rUnused);
+                float fy = evalLiquid(p + float2(0.0, eps), t, qUnused, rUnused);
+
+                float2 grad = float2(fx - f0, fy - f0) / eps;
+                float3 N = normalize(float3(-grad.x * 1.35, -grad.y * 1.35, 1.0));
+
+                float phase = f0 * 6.4 + (r.x - r.y) * 1.9;
+                float ridge = exp(-pow(sin(phase) * 3.4, 2.0));
+                float silkVeil = pow(saturate(0.5 + 0.5 * cos(phase * 0.5 + 0.85)), 4.2);
+                float rimFilament = exp(-pow(sin(phase * 2.0 + 0.65) * 5.2, 2.0));
+
+                float3 L1 = normalize(float3(0.55, -0.72, 0.45));
+                float3 L2 = normalize(float3(-0.68, 0.52, 0.52));
+                float3 H1 = normalize(L1 + float3(0.0, 0.0, 1.0));
+                float3 H2 = normalize(L2 + float3(0.0, 0.0, 1.0));
+                float spec1 = pow(saturate(dot(N, H1)), 22.0);
+                float spec2 = pow(saturate(dot(N, H2)), 16.0);
+                float fresnel = pow(1.0 - saturate(N.z), 2.5);
+
+                float mixA = saturate(0.5 + 0.5 * sin(f0 * 4.4 + q.x * 2.6 + t * 0.14));
+                float mixB = saturate(0.5 + 0.5 * cos(r.y * 3.4 - f0 * 2.8 - t * 0.11));
+
+                float3 cCobalt = float3(0.05, 0.24, 0.98);
+                float3 cCyan = float3(0.00, 0.90, 1.00);
+                float3 cViolet = float3(0.54, 0.14, 0.98);
+                float3 cMagenta = float3(0.96, 0.18, 0.56);
+
+                float3 neonBase = lerp(cCobalt, cCyan, smoothstep(0.18, 0.82, mixA));
+                neonBase = lerp(neonBase, cViolet, mixB * 0.52);
+                neonBase = lerp(neonBase, cMagenta, pow(mixA * mixB, 1.8) * 0.55);
+                neonBase = lerp(neonBase, AccentColor.rgb, 0.34);
+
+                float bodyEnergy = ridge * 0.96 + silkVeil * 0.32 + rimFilament * 0.45;
+                float foldGate = smoothstep(0.16, 0.82, ridge + rimFilament * 0.55 + fresnel * 0.38);
+
+                float3 specCol1 = lerp(float3(0.82, 0.97, 1.0), neonBase * 1.1 + 0.35, 0.30);
+                float3 specCol2 = lerp(cMagenta, float3(1.0, 0.78, 0.42), 0.58);
+
+                // Deep OLED black backdrop (#000000-#03050a) in liquid troughs
+                float3 col = float3(0.001, 0.002, 0.006) * foldGate;
+                col += neonBase * bodyEnergy * foldGate * (0.90 + fresnel * 0.85);
+                col += specCol1 * spec1 * foldGate * (0.35 + ridge * 0.95 + rimFilament * 0.55);
+                col += specCol2 * spec2 * foldGate * (0.22 + fresnel * 0.70);
+
+                if (CursorReactive > 0.5) {
+                    col *= (1.0 + cursorGlow * 0.58);
+                    col += lerp(cCyan, AccentColor.rgb, 0.45) * cursorGlow * 0.14;
+                    if (ClickAge < 2.4) {
+                        float3 pulseTint = lerp(cCyan, cMagenta, 0.5 + 0.5 * sin(ClickAge * 3.8));
+                        col += pulseTint * clickPulse * 0.78;
+                    }
+                }
+
+                col *= Intensity;
+                col = col / (1.0 + col * 0.32);
                 return float4(saturate(col), 1.0);
             }
             """,
 
         ["cyber_horizon"] = CommonHeader + """
+            float smoothValNoise(float2 p) {
+                float2 i = floor(p) + float2(23.1, 37.7);
+                float2 f = frac(p);
+                float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+                float a = hash21(i);
+                float b = hash21(i + float2(1.0, 0.0));
+                float c = hash21(i + float2(0.0, 1.0));
+                float d = hash21(i + float2(1.0, 1.0));
+                return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+            }
+
+            float cloudOceanFbm(float2 p) {
+                float v = 0.0;
+                float a = 0.54;
+                float2x2 rot = float2x2(0.84, 0.54, -0.54, 0.84);
+                [unroll]
+                for (int i = 0; i < 4; i++) {
+                    float d = smoothValNoise(p) * 2.0 - 1.0;
+                    float billow = 1.0 - sqrt(d * d + 0.045);
+                    v += a * billow;
+                    p = mul(rot, p) * 2.04 + float2(13.7, 29.1);
+                    a *= 0.48;
+                }
+                return v;
+            }
+
             float4 main(PSIn input) : SV_TARGET {
                 float aspect = Resolution.x / max(Resolution.y, 1.0);
                 float2 uv = input.uv;
                 float t = Time * Speed;
-                float2 par = CursorReactive > 0.5 ? (Mouse.xy - 0.5) * 0.08 : float2(0.0, 0.0);
+                float2 par = CursorReactive > 0.5 ? (Mouse.xy - 0.5) * float2(0.055, 0.032) : float2(0.0, 0.0);
 
-                // Top-down UVs: uv.y=0 is top (sky + yellow sun), uv.y=1 is bottom (perspective grid).
-                float horizon = 0.46 + par.y;
-                float3 col = float3(0.04, 0.06, 0.14);
+                float horizon = 0.44 + par.y * 0.55;
+                float2 sunPos = float2(0.46 - par.x * 0.80, horizon - 0.145 - par.y * 0.30);
 
-                if (uv.y < horizon) {
-                    float skyT = saturate((horizon - uv.y) / max(horizon, 0.01));
-                    col = lerp(AccentColor.rgb * 0.28, float3(0.03, 0.04, 0.10), skyT);
-                    float2 sunCenter = float2(0.5 - par.x * 1.4, horizon - 0.14);
-                    float dSun = length((uv - sunCenter) * float2(aspect, 1.0));
-                    float sunMask = smoothstep(0.16, 0.153, dSun);
-                    float stripes = step(0.30, frac((horizon - uv.y) * 38.0 - t * 0.25));
-                    col = lerp(col, float3(0.98, 0.80, 0.08) * Intensity, sunMask * stripes);
-                } else {
-                    float depth = max(uv.y - horizon, 0.008);
-                    float z = 0.25 / depth;
-                    float x = (uv.x - 0.5 + par.x * 2.0) * aspect * z;
-                    float2 g = abs(frac(float2(x, z - t * 1.8)) - 0.5);
-                    float lineMask = 1.0 - smoothstep(0.0, 0.06, min(g.x, g.y));
-                    float fade = smoothstep(0.0, 0.25, depth);
-                    col += AccentColor.rgb * lineMask * fade * 0.95 * Intensity;
+                float skyY = saturate((horizon - uv.y) / max(horizon, 0.01));
+                float3 upperSlate = float3(0.56, 0.67, 0.72);
+                float3 midPeach = float3(0.95, 0.65, 0.40);
+                float3 horizonGold = lerp(float3(1.00, 0.75, 0.36), AccentColor.rgb, 0.18);
+
+                float3 skyCol = lerp(horizonGold, midPeach, smoothstep(0.0, 0.38, skyY));
+                skyCol = lerp(skyCol, upperSlate, smoothstep(0.32, 0.96, skyY));
+                float sunXGlow = exp(-pow((uv.x - sunPos.x) * 2.1, 2.0)) * exp(-abs(uv.y - horizon) * 4.5);
+                skyCol += float3(0.30, 0.15, 0.03) * sunXGlow;
+
+                float2 sd = (uv - sunPos) * float2(aspect, 1.0);
+                float rSun = length(sd);
+                float ang = atan2(sd.y, sd.x);
+
+                float sunCore = smoothstep(0.044, 0.010, rSun);
+                float corona = exp(-rSun * 14.0) * 0.85 + exp(-rSun * 4.8) * 0.44 + exp(-rSun * 1.8) * 0.18;
+                float spokeA = pow(0.5 + 0.5 * cos(ang * 10.0 + 0.35 + sin(t * 0.15) * 0.05), 4.0);
+                float spokeB = pow(0.5 + 0.5 * cos(ang * 6.0 - 0.85), 6.0);
+                float sunRays = (spokeA * 0.24 + spokeB * 0.20) * exp(-rSun * 7.5) * smoothstep(0.012, 0.055, rSun);
+                float downFan = smoothstep(-0.15, 0.65, sd.y / max(rSun, 1e-4));
+                float godRays = (0.5 + 0.5 * sin(ang * 12.0 + t * 0.16)) * downFan * exp(-rSun * 2.8) * 0.10;
+
+                float3 sunTint = lerp(float3(1.00, 0.74, 0.36), AccentColor.rgb, 0.16);
+                skyCol += sunTint * (corona + sunRays + godRays) * Intensity;
+                skyCol += float3(1.65, 1.56, 1.38) * sunCore * Intensity;
+
+                float3 col = skyCol;
+
+                if (uv.y >= horizon) {
+                    float depth = max(uv.y - horizon, 0.002);
+                    float z = 0.34 / depth;
+                    float wx = (uv.x - 0.5 + par.x * 1.25) * aspect * z;
+                    float wz = z + t * 1.45;
+
+                    float detailFade = smoothstep(0.006, 0.14, depth);
+                    float2 wp = float2(wx * 0.72, wz * 1.10);
+                    float hC = cloudOceanFbm(wp);
+                    float eps = 0.095;
+                    float hZ = cloudOceanFbm(wp + float2(0.0, eps));
+                    float hX = cloudOceanFbm(wp + float2(eps, 0.0));
+
+                    float ripple = 0.5 + 0.5 * sin(wx * 2.6 + wz * 5.6 - t * 1.6);
+                    float puff = pow(saturate((hC - 0.36) * 1.95), 1.25);
+                    float slopeZ = (hC - hZ) / eps;
+                    float slopeX = (hC - hX) / eps;
+                    float lit = saturate(puff * 0.72 + slopeZ * 0.52 - slopeX * (uv.x - sunPos.x) * 0.38 + 0.06);
+                    lit = pow(lit, 1.38);
+
+                    float3 shadowSea = lerp(float3(0.065, 0.115, 0.145), float3(0.14, 0.21, 0.25), puff);
+                    float3 midCloud = float3(0.58, 0.36, 0.22);
+                    float3 goldCrest = lerp(float3(1.00, 0.68, 0.34), float3(1.00, 0.89, 0.68), smoothstep(0.58, 0.96, lit));
+
+                    float3 seaCol = lerp(shadowSea, midCloud, smoothstep(0.14, 0.52, lit));
+                    seaCol = lerp(seaCol, goldCrest, smoothstep(0.42, 0.90, lit));
+
+                    float sunPath = exp(-pow((uv.x - sunPos.x) * (2.5 + depth * 1.8), 2.0));
+                    float waterSparkle = pow(saturate(lit * 0.78 + ripple * 0.28 * detailFade), 2.8);
+                    seaCol += lerp(float3(1.0, 0.66, 0.30), AccentColor.rgb, 0.12) * sunPath * (0.14 + waterSparkle * 0.32) * Intensity;
+
+                    float horizonHaze = exp(-depth * 11.5);
+                    float3 horizonMist = lerp(float3(0.99, 0.72, 0.38), float3(1.00, 0.86, 0.60), sunPath);
+                    col = lerp(seaCol, horizonMist, horizonHaze);
+                    col = lerp(col, skyCol, exp(-depth * 45.0) * 0.55);
                 }
 
-                float2 clickPt = Mouse.zw;
-                float dClick = length((uv - clickPt) * float2(aspect, 1.0));
-                float ring = exp(-abs(dClick - ClickAge * 0.55) * 35.0) * exp(-ClickAge * 2.8);
-                col += float3(0.98, 0.80, 0.08) * ring * Intensity;
+                // Diagonal lens-flare shaft & bokeh discs aligned with the sun
+                float2 flareAxis = float2(0.055 * aspect, 0.62);
+                float flareLen = length(flareAxis);
+                float2 flareDir = flareAxis / flareLen;
+                float along = dot(sd, flareDir);
+                float perp = length(sd - flareDir * along);
+                float shaft = exp(-perp * 38.0) * smoothstep(0.02, 0.18, along) * smoothstep(0.85, 0.08, along);
+                col += float3(1.0, 0.52, 0.22) * shaft * 0.24 * Intensity;
+
+                float2 b1 = sunPos + float2(0.032, 0.36);
+                float2 b2 = sunPos + float2(0.044, 0.48);
+                float2 b3 = sunPos + float2(0.056, 0.62);
+                float dB1 = length((uv - b1) * float2(aspect, 1.0));
+                float dB2 = length((uv - b2) * float2(aspect, 1.0));
+                float dB3 = length((uv - b3) * float2(aspect, 1.0));
+                float bokeh = smoothstep(0.015, 0.004, dB1) * 0.52
+                            + (smoothstep(0.030, 0.012, dB2) * 0.34 + exp(-abs(dB2 - 0.025) * 180.0) * 0.18)
+                            + smoothstep(0.045, 0.014, dB3) * 0.18;
+                col += lerp(float3(1.0, 0.58, 0.24), AccentColor.rgb, 0.18) * bokeh * Intensity;
+
+                // Dark layered foreground mountain ridges with golden valley mist & cursor parallax
+                float mxL = uv.x + par.x * 2.2;
+                float leftPeak = 1.04
+                    - 0.30 * exp(-pow((mxL - 0.14) / 0.17, 2.0))
+                    - 0.14 * exp(-pow((mxL + 0.02) / 0.14, 2.0))
+                    - 0.09 * exp(-pow((mxL - 0.30) / 0.10, 2.0));
+                leftPeak -= (smoothValNoise(float2(mxL * 14.0, 2.3)) - 0.5) * 0.045;
+                leftPeak -= (smoothValNoise(float2(mxL * 38.0, 7.1)) - 0.5) * 0.016;
+                leftPeak += par.y * 1.1;
+
+                float mxR = uv.x + par.x * 2.0;
+                float rightPeak = 1.06
+                    - 0.22 * exp(-pow((mxR - 0.84) / 0.13, 2.0))
+                    - 0.12 * exp(-pow((mxR - 0.98) / 0.12, 2.0));
+                rightPeak -= (smoothValNoise(float2(mxR * 16.0, 11.4)) - 0.5) * 0.036;
+                rightPeak -= (smoothValNoise(float2(mxR * 42.0, 4.9)) - 0.5) * 0.014;
+                rightPeak += par.y * 1.1;
+
+                float ridgeY = min(leftPeak, rightPeak);
+                float mistBand = exp(-abs(uv.y - (ridgeY + 0.02)) * 22.0) * smoothstep(0.55, 0.92, uv.y);
+                col += float3(0.96, 0.64, 0.34) * mistBand * 0.24 * Intensity;
+
+                float mtnMask = smoothstep(ridgeY - 0.003, ridgeY + 0.004, uv.y);
+                float rimEdge = exp(-abs(uv.y - ridgeY) * 180.0) * smoothstep(0.60, 0.98, uv.y);
+                float3 mtnCol = float3(0.024, 0.024, 0.028) + float3(0.18, 0.10, 0.05) * rimEdge;
+                col = lerp(col, mtnCol, mtnMask);
+
+                if (CursorReactive > 0.5 && ClickAge < 2.2) {
+                    float dClick = length((uv - Mouse.zw) * float2(aspect, 1.0));
+                    float ring = exp(-abs(dClick - ClickAge * 0.55) * 35.0) * exp(-ClickAge * 2.5);
+                    col += lerp(float3(1.0, 0.80, 0.35), AccentColor.rgb, 0.25) * ring * 0.65 * Intensity;
+                }
+
+                col = col / (1.0 + col * 0.16);
                 return float4(saturate(col), 1.0);
             }
             """,

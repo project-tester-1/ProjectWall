@@ -137,66 +137,129 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawLiquidAurora(byte[] p)
     {
-        const int horizon = 92;
         for (var y = 0; y < Height; y++)
         {
-            var ny = y / (double)Height;
-            var isWater = y >= horizon;
-            var sampleY = isWater ? (horizon - (y - horizon)) / (double)Height : ny;
+            var py = (y / (double)Height - 0.5) * 1.9;
             for (var x = 0; x < Width; x++)
             {
-                var nx = x / (double)Width;
-                var band = 0.40 + 0.08 * Math.Sin(nx * 5.4) + 0.04 * Math.Cos(nx * 11.0);
-                var dist = Math.Abs(sampleY - band);
-                var curtain = Math.Exp(-dist * 14.0) * (0.6 + 0.4 * Math.Sin(nx * 24.0));
-                var refl = isWater ? 0.55 : 1.0;
-                var ridge = !isWater && y > horizon - 8 - (int)(4 * Math.Abs(Math.Sin(nx * 19.0)));
-                if (ridge)
-                {
-                    SetPixel(p, x, y, 4, 8, 16);
-                    continue;
-                }
-                var r = (byte)Math.Clamp((4 + curtain * 95) * refl, 0, 255);
-                var g = (byte)Math.Clamp((12 + curtain * 235) * refl, 0, 255);
-                var b = (byte)Math.Clamp((28 + curtain * 185) * refl, 0, 255);
-                SetPixel(p, x, y, r, g, b);
+                var px = (x / (double)Width - 0.5) * (16.0 / 9.0) * 1.9;
+                var qx = Math.Sin(py * 2.3 + px * 0.9) * 0.55 + Math.Cos(py * 4.1 - px * 1.7) * 0.22;
+                var qy = Math.Cos(px * 2.1 - py * 1.1) * 0.55 + Math.Sin(px * 3.7 + py * 1.5) * 0.22;
+                var rx = Math.Sin((py + qy) * 2.8 - (px + qx) * 1.4) * 0.45;
+                var ry = Math.Cos((px + qx) * 2.6 + (py + qy) * 1.3) * 0.45;
+
+                var f = Math.Sin((px + rx) * 2.1 + (py + ry) * 1.8) * 0.55
+                      + Math.Cos((px - qx) * 3.3 - (py + ry) * 2.4) * 0.30;
+                var phase = f * 6.4 + (rx - ry) * 2.0;
+                var ridge = Math.Exp(-Math.Pow(Math.Sin(phase) * 3.3, 2.0));
+                var veil = Math.Pow(Math.Clamp(0.5 + 0.5 * Math.Cos(phase * 0.5 + 0.8), 0.0, 1.0), 4.0);
+                var spec = Math.Exp(-Math.Pow(Math.Sin(phase * 2.0 + 0.65) * 6.0, 2.0)) * ridge;
+
+                var mixA = 0.5 + 0.5 * Math.Sin(f * 4.2 + qx * 2.5);
+                var mixB = 0.5 + 0.5 * Math.Cos(ry * 3.4 - f * 2.8);
+
+                var nr = 12.0 + mixA * 8.0 + mixB * 185.0;
+                var ng = 68.0 + mixA * 165.0 - mixB * 48.0;
+                var nb = 250.0 - mixB * 10.0;
+
+                var gate = Math.Clamp((ridge + veil * 0.5 - 0.14) / 0.65, 0.0, 1.0);
+                var energy = (ridge * 0.96 + veil * 0.32) * gate;
+                var rr = Math.Clamp(nr * energy + spec * 155.0, 0.0, 255.0);
+                var gg = Math.Clamp(ng * energy + spec * 195.0, 0.0, 255.0);
+                var bb = Math.Clamp(nb * energy + spec * 225.0, 0.0, 255.0);
+                SetPixel(p, x, y, (byte)rr, (byte)gg, (byte)bb);
             }
         }
     }
 
     private static void DrawCyberHorizon(byte[] p)
     {
-        const int horizon = 64;
-        for (var y = 0; y < horizon; y++)
-        {
-            var t = (double)y / horizon;
-            var r = (byte)(10 + t * 22);
-            var g = (byte)(14 + t * 28);
-            var b = (byte)(36 + t * 65);
-            FillRect(p, 0, y, Width, 1, r, g, b);
-        }
+        const int horizon = 59;
+        const double sunX = 110.0;
+        const double sunY = 40.0;
 
-        const int cx = Width / 2;
-        const int cy = 44;
-        const int rad = 22;
-        for (var y = cy - rad; y <= cy + rad; y++)
+        for (var y = 0; y < Height; y++)
         {
-            if (y < 0 || y >= horizon) continue;
-            if ((y / 4) % 2 == 1 && y > cy - 4) continue;
-            for (var x = cx - rad; x <= cx + rad; x++)
+            var ny = y / (double)Height;
+            for (var x = 0; x < Width; x++)
             {
-                var dx = x - cx;
-                var dy = y - cy;
-                if (dx * dx + dy * dy <= rad * rad)
-                    SetPixel(p, x, y, 250, 204, 21);
+                var nx = x / (double)Width;
+                var dx = (x - sunX) / Width * (16.0 / 9.0);
+                var dy = (y - sunY) / Height;
+                var rSun = Math.Sqrt(dx * dx + dy * dy);
+                var ang = Math.Atan2(dy, dx);
+
+                double rCol, gCol, bCol;
+                if (y < horizon)
+                {
+                    var skyT = Math.Clamp((horizon - y) / (double)horizon, 0.0, 1.0);
+                    var midMix = Math.Clamp(skyT / 0.42, 0.0, 1.0);
+                    var topMix = Math.Clamp((skyT - 0.35) / 0.65, 0.0, 1.0);
+                    rCol = 255.0 * (1.0 - midMix) + 242.0 * midMix;
+                    gCol = 192.0 * (1.0 - midMix) + 166.0 * midMix;
+                    bCol = 92.0 * (1.0 - midMix) + 102.0 * midMix;
+                    rCol = rCol * (1.0 - topMix) + 143.0 * topMix;
+                    gCol = gCol * (1.0 - topMix) + 171.0 * topMix;
+                    bCol = bCol * (1.0 - topMix) + 184.0 * topMix;
+
+                    var corona = Math.Exp(-rSun * 14.0) * 0.85 + Math.Exp(-rSun * 4.5) * 0.42;
+                    var rays = Math.Pow(0.5 + 0.5 * Math.Cos(ang * 10.0 + 0.35), 4.0) * Math.Exp(-rSun * 7.2) * 0.25;
+                    rCol += 255.0 * (corona + rays);
+                    gCol += 192.0 * (corona + rays);
+                    bCol += 96.0 * (corona + rays);
+                    if (rSun < 0.044)
+                    {
+                        var core = Math.Clamp((0.044 - rSun) / 0.032, 0.0, 1.0);
+                        rCol += 420.0 * core;
+                        gCol += 400.0 * core;
+                        bCol += 350.0 * core;
+                    }
+                }
+                else
+                {
+                    var depth = Math.Max((y - horizon) / (double)Height, 0.004);
+                    var z = 0.34 / depth;
+                    var wx = (nx - 0.5) * (16.0 / 9.0) * z;
+                    var n1 = 0.5 + 0.5 * Math.Sin(wx * 2.4 + Math.Cos(z * 3.1)) * Math.Cos(z * 3.4);
+                    var sunPath = Math.Exp(-Math.Pow((nx - 0.46) * 2.8, 2.0));
+                    var lit = Math.Clamp(n1 * 0.72 + sunPath * 0.32, 0.0, 1.0);
+                    var haze = Math.Exp(-depth * 11.0);
+
+                    rCol = (18.0 + lit * 228.0) * (1.0 - haze) + 252.0 * haze;
+                    gCol = (30.0 + lit * 142.0) * (1.0 - haze) + 190.0 * haze;
+                    bCol = (38.0 + lit * 64.0) * (1.0 - haze) + 106.0 * haze;
+                }
+
+                // Diagonal flare bokeh discs
+                var b1 = Math.Sqrt(Math.Pow((nx - 0.492) * (16.0 / 9.0), 2.0) + Math.Pow(ny - 0.65, 2.0));
+                var b2 = Math.Sqrt(Math.Pow((nx - 0.504) * (16.0 / 9.0), 2.0) + Math.Pow(ny - 0.77, 2.0));
+                if (b1 < 0.018 || b2 < 0.032)
+                {
+                    var f = b1 < 0.018 ? 0.42 : 0.28;
+                    rCol += 255.0 * f;
+                    gCol += 148.0 * f;
+                    bCol += 62.0 * f;
+                }
+
+                // Dark foreground mountain silhouettes
+                var leftRidge = 1.04 - 0.31 * Math.Exp(-Math.Pow((nx - 0.14) / 0.17, 2.0))
+                              - 0.12 * Math.Exp(-Math.Pow((nx + 0.01) / 0.13, 2.0))
+                              + 0.015 * Math.Sin(nx * 46.0);
+                var rightRidge = 1.05 - 0.21 * Math.Exp(-Math.Pow((nx - 0.85) / 0.14, 2.0))
+                               + 0.012 * Math.Cos(nx * 52.0);
+                if (ny > Math.Min(leftRidge, rightRidge))
+                {
+                    rCol = 10.0;
+                    gCol = 10.0;
+                    bCol = 12.0;
+                }
+
+                SetPixel(p, x, y,
+                    (byte)Math.Clamp(rCol / (1.0 + rCol / 950.0), 0.0, 255.0),
+                    (byte)Math.Clamp(gCol / (1.0 + gCol / 950.0), 0.0, 255.0),
+                    (byte)Math.Clamp(bCol / (1.0 + bCol / 950.0), 0.0, 255.0));
             }
         }
-
-        FillRect(p, 0, horizon, Width, Height - horizon, 8, 12, 28);
-        for (var y = horizon; y < Height; y += 9)
-            DrawLine(p, 0, y, Width - 1, y, 37, 99, 235);
-        for (var i = -5; i <= 5; i++)
-            DrawLine(p, cx + i * 8, horizon, cx + i * 44, Height - 1, 59, 130, 246);
     }
 
     private static void DrawMinimalClock(byte[] p)

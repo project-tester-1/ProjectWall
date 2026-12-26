@@ -207,8 +207,13 @@ public class InteractiveAndAnimatedTests : IDisposable
 
         // Constellation Pulse must anchor stars without shifting the whole sky with cursor parallax
         Assert.DoesNotContain("uv - par", sources["constellation_pulse"], StringComparison.Ordinal);
-        // Rebuilt Liquid Aurora must not contain legacy tri2 fractal pattern
+        // Rebuilt Liquid Aurora must use glossy procedural liquid ribbons on OLED black without legacy aurora/tri2 code
         Assert.DoesNotContain("tri2", sources["liquid_aurora"], StringComparison.Ordinal);
+        Assert.DoesNotContain("sampleAuroraSky", sources["liquid_aurora"], StringComparison.Ordinal);
+        Assert.Contains("evalLiquid", sources["liquid_aurora"], StringComparison.Ordinal);
+        // Rebuilt Cyber Horizon must use forward-moving golden cloud ocean and foreground mountain ridges
+        Assert.Contains("cloudOceanFbm", sources["cyber_horizon"], StringComparison.Ordinal);
+        Assert.Contains("leftPeak", sources["cyber_horizon"], StringComparison.Ordinal);
     }
 
     public void Dispose()
