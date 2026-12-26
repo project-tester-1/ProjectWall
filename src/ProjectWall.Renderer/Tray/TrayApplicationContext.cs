@@ -991,7 +991,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_targetOutputIndex >= 0 && _targetOutputIndex != i)
                 continue;
 
-            var bounds = _outputs[i].Host.Bounds;
+            var bounds = _outputs[i].Host.ScreenBounds;
             if (bounds.Contains(pt))
                 return (_webHosts[i].GetInputTargetHwnd(), bounds);
         }

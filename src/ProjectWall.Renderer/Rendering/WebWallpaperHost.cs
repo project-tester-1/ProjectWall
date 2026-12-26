@@ -10,15 +10,19 @@ namespace ProjectWall.Renderer.Rendering;
 
 internal sealed class WebWallpaperHost : IDisposable
 {
-    private const string VirtualHost = "projectwall.local";
+    private const string VirtualHostSuffix = ".projectwall.local";
 
     private readonly DesktopHostWindow _hostWindow;
     private readonly AppPaths _paths;
     private readonly WebView2 _webView;
+    private Task? _initTask;
+    private int _loadGeneration;
+    private int _hostSeq;
     private bool _initialized;
     private bool _isSuspended;
     private bool _disposed;
     private string? _mappedRootDir;
+    private string? _activeVirtualHost;
     private nint _cachedRenderHwnd;
 
     public DesktopHostWindow HostWindow => _hostWindow;
@@ -41,37 +45,59 @@ internal sealed class WebWallpaperHost : IDisposable
         if (_disposed)
             return;
 
+        var gen = ++_loadGeneration;
         await EnsureInitializedAsync();
-        if (_disposed || _webView.CoreWebView2 is null)
+        if (_disposed || _webView.CoreWebView2 is null || gen != _loadGeneration)
             return;
 
         var core = _webView.CoreWebView2;
-        if (!string.Equals(_mappedRootDir, entry.RootDir, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(_mappedRootDir, entry.RootDir, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(_activeVirtualHost))
         {
+            if (!string.IsNullOrEmpty(_activeVirtualHost))
+                core.ClearVirtualHostNameToFolderMapping(_activeVirtualHost);
+
+            _activeVirtualHost = $"bundle-{++_hostSeq}{VirtualHostSuffix}";
             core.SetVirtualHostNameToFolderMapping(
-                VirtualHost,
+                _activeVirtualHost,
                 entry.RootDir,
                 CoreWebView2HostResourceAccessKind.DenyCors);
             _mappedRootDir = entry.RootDir;
         }
 
-        _isSuspended = false;
-        _webView.Visible = true;
         _cachedRenderHwnd = nint.Zero;
+        if (_isSuspended)
+        {
+            _webView.Visible = false;
+        }
+        else
+        {
+            _webView.Visible = true;
+        }
 
         var rel = entry.EntryFile.TrimStart('/');
-        core.Navigate($"https://{VirtualHost}/{rel}");
+        core.Navigate($"https://{_activeVirtualHost}/{rel}");
+
+        if (_isSuspended)
+        {
+            try
+            {
+                await core.TrySuspendAsync();
+            }
+            catch
+            {
+            }
+        }
     }
 
     public async Task SetPausedAsync(bool paused)
     {
-        if (_disposed || !_initialized || _webView.CoreWebView2 is null)
-            return;
-
-        if (paused == _isSuspended)
+        if (_disposed || paused == _isSuspended)
             return;
 
         _isSuspended = paused;
+        if (!_initialized || _webView.CoreWebView2 is null)
+            return;
+
         if (paused)
         {
             _webView.Visible = false;
@@ -98,7 +124,8 @@ internal sealed class WebWallpaperHost : IDisposable
         if (_cachedRenderHwnd != nint.Zero && IsWindow(_cachedRenderHwnd))
             return _cachedRenderHwnd;
 
-        nint found = nint.Zero;
+        nint renderHwnd = nint.Zero;
+        nint widgetFallback = nint.Zero;
         EnumChildWindows(_webView.Handle, (hwnd, _) =>
         {
             var sb = new StringBuilder(64);
@@ -106,21 +133,34 @@ internal sealed class WebWallpaperHost : IDisposable
             var cls = sb.ToString();
             if (cls.Contains("Chrome_RenderWidgetHostHWND", StringComparison.Ordinal))
             {
-                found = hwnd;
+                renderHwnd = hwnd;
                 return false;
             }
+            if (widgetFallback == nint.Zero && cls.Contains("Chrome_WidgetWin_1", StringComparison.Ordinal))
+                widgetFallback = hwnd;
             return true;
         }, nint.Zero);
 
-        _cachedRenderHwnd = found != nint.Zero ? found : _webView.Handle;
-        return _cachedRenderHwnd;
+        if (renderHwnd != nint.Zero)
+        {
+            _cachedRenderHwnd = renderHwnd;
+            return renderHwnd;
+        }
+
+        // Do not cache fallback/wrapper handles so subsequent events upgrade once Chrome_RenderWidgetHostHWND exists.
+        return widgetFallback;
     }
 
-    private async Task EnsureInitializedAsync()
+    private Task EnsureInitializedAsync()
     {
         if (_initialized || _disposed)
-            return;
+            return Task.CompletedTask;
 
+        return _initTask ??= InitializeCoreAsync();
+    }
+
+    private async Task InitializeCoreAsync()
+    {
         var env = await CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
             userDataFolder: _paths.WebView2ProfileDir);
@@ -150,9 +190,10 @@ internal sealed class WebWallpaperHost : IDisposable
     private void OnWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
         var uri = e.Request.Uri ?? string.Empty;
-        if (uri.StartsWith($"https://{VirtualHost}/", StringComparison.OrdinalIgnoreCase) ||
-            uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
-            uri.StartsWith("blob:", StringComparison.OrdinalIgnoreCase))
+        if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+            uri.StartsWith("blob:", StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(_activeVirtualHost) &&
+             uri.StartsWith($"https://{_activeVirtualHost}/", StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }

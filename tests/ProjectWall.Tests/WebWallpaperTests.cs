@@ -153,27 +153,41 @@ public class WebWallpaperTests : IDisposable
     [Fact]
     public void Html5BundlesGuardAudioResumeResizeAndUndoMemory()
     {
+        static string ReadBundleCode(string dir) => string.Join(
+            "\n",
+            Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
+                .Where(f => f.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
+                            f.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
+                .Select(File.ReadAllText));
+
         var builtInRoot = Path.Combine(AppContext.BaseDirectory, "WebPresets");
         foreach (var preset in BuiltInWebPresets.All)
         {
-            var html = File.ReadAllText(Path.Combine(builtInRoot, preset.FolderKey, "index.html"));
+            var code = ReadBundleCode(Path.Combine(builtInRoot, preset.FolderKey));
             var idx = 0;
-            while ((idx = html.IndexOf(".resume()", idx, StringComparison.Ordinal)) >= 0)
+            while ((idx = code.IndexOf(".resume()", idx, StringComparison.Ordinal)) >= 0)
             {
-                var tail = html.Substring(idx, Math.Min(32, html.Length - idx));
+                var tail = code.Substring(idx, Math.Min(32, code.Length - idx));
                 Assert.Contains(".resume().catch(", tail, StringComparison.Ordinal);
                 idx += 9;
             }
         }
 
-        var cyberHtml = File.ReadAllText(Path.Combine(builtInRoot, "cyber_deck", "index.html"));
-        Assert.Contains("prevOrigin", cyberHtml, StringComparison.Ordinal);
+        Assert.Contains("prevOrigin", ReadBundleCode(Path.Combine(builtInRoot, "cyber_deck")), StringComparison.Ordinal);
+        Assert.Contains("preserveBunkers", ReadBundleCode(Path.Combine(builtInRoot, "void_invaders")), StringComparison.Ordinal);
+        Assert.Contains("MAX_UNDO_BYTES", ReadBundleCode(Path.Combine(builtInRoot, "silk_studio")), StringComparison.Ordinal);
+    }
 
-        var voidHtml = File.ReadAllText(Path.Combine(builtInRoot, "void_invaders", "index.html"));
-        Assert.Contains("preserveBunkers", voidHtml, StringComparison.Ordinal);
+    [Fact]
+    public void DesktopHostWindowAndWebWallpaperHostGuardBoundsAndInputTarget()
+    {
+        var bounds = new System.Drawing.Rectangle(1920, 0, 1920, 1080);
+        using var host = new ProjectWall.Renderer.Win32.DesktopHostWindow(bounds);
+        Assert.Equal(bounds, host.ScreenBounds);
 
-        var silkHtml = File.ReadAllText(Path.Combine(builtInRoot, "silk_studio", "index.html"));
-        Assert.Contains("MAX_UNDO_BYTES", silkHtml, StringComparison.Ordinal);
+        var paths = new AppPaths(Path.Combine(_tempDir, "host_app"), Path.Combine(_tempDir, "host_local"));
+        using var webHost = new WebWallpaperHost(host, paths);
+        Assert.Equal(nint.Zero, webHost.GetInputTargetHwnd());
     }
 
     public void Dispose()

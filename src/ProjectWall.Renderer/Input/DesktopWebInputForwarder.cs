@@ -37,10 +37,15 @@ internal sealed class DesktopWebInputForwarder : IDisposable
 
     private nint HookCallback(int nCode, nint wParam, nint lParam)
     {
-        if (nCode >= 0 && !IsPaused && !_disposed)
+        if (nCode >= 0 && !_disposed)
         {
             var msg = (int)wParam;
-            if (msg is WM_MOUSEMOVE or WM_LBUTTONDOWN or WM_LBUTTONUP or WM_RBUTTONDOWN or WM_RBUTTONUP or WM_MOUSEWHEEL)
+            if (msg is WM_LBUTTONUP)
+                _leftDown = false;
+            else if (msg is WM_RBUTTONUP)
+                _rightDown = false;
+
+            if (!IsPaused && msg is WM_MOUSEMOVE or WM_LBUTTONDOWN or WM_LBUTTONUP or WM_RBUTTONDOWN or WM_RBUTTONUP or WM_MOUSEWHEEL)
             {
                 var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
                 var pt = new Point(info.pt.x, info.pt.y);
@@ -60,7 +65,6 @@ internal sealed class DesktopWebInputForwarder : IDisposable
                                 PostMessage(targetHwnd, WM_LBUTTONDOWN, (nint)MK_LBUTTON, clientLParam);
                                 break;
                             case WM_LBUTTONUP:
-                                _leftDown = false;
                                 PostMessage(targetHwnd, WM_LBUTTONUP, nint.Zero, clientLParam);
                                 break;
                             case WM_RBUTTONDOWN:
@@ -68,7 +72,6 @@ internal sealed class DesktopWebInputForwarder : IDisposable
                                 PostMessage(targetHwnd, WM_RBUTTONDOWN, (nint)MK_RBUTTON, clientLParam);
                                 break;
                             case WM_RBUTTONUP:
-                                _rightDown = false;
                                 PostMessage(targetHwnd, WM_RBUTTONUP, nint.Zero, clientLParam);
                                 break;
                             case WM_MOUSEWHEEL:

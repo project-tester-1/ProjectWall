@@ -328,8 +328,13 @@ public partial class MainWindow : Window
 
     private async Task EnsureRendererRunningOnStartupAsync()
     {
-        if (Process.GetProcessesByName("ProjectWall.Renderer").Length == 0)
+        var ownProcs = FindOwnRendererProcesses();
+        var hasOwn = ownProcs.Count > 0;
+        foreach (var p in ownProcs) p.Dispose();
+
+        if (!hasOwn)
         {
+            await StopForeignRendererProcessesAsync();
             await StartRendererAndWaitAsync();
             await RefreshDisplayTargetsAsync();
             return;
@@ -342,6 +347,68 @@ public partial class MainWindow : Window
             UpdateRendererStatusUi(resp);
 
         await RefreshDisplayTargetsAsync();
+    }
+
+    private static async Task StopForeignRendererProcessesAsync()
+    {
+        var currentSession = Process.GetCurrentProcess().SessionId;
+        var expectedExe = FindCompanionExe("ProjectWall.Renderer", "ProjectWall.Renderer.exe");
+        var foreign = new List<Process>();
+
+        foreach (var proc in Process.GetProcessesByName("ProjectWall.Renderer"))
+        {
+            if (proc.SessionId != currentSession)
+            {
+                proc.Dispose();
+                continue;
+            }
+
+            var isOwn = false;
+            if (expectedExe is not null)
+            {
+                try
+                {
+                    var actualPath = proc.MainModule?.FileName;
+                    isOwn = !string.IsNullOrEmpty(actualPath) &&
+                            string.Equals(Path.GetFullPath(actualPath), Path.GetFullPath(expectedExe), StringComparison.OrdinalIgnoreCase);
+                }
+                catch
+                {
+                }
+            }
+
+            if (isOwn)
+                proc.Dispose();
+            else
+                foreign.Add(proc);
+        }
+
+        if (foreign.Count == 0)
+            return;
+
+        await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.Shutdown));
+        for (var i = 0; i < 8; i++)
+        {
+            if (foreign.All(p => p.HasExited))
+                break;
+            await Task.Delay(150);
+        }
+
+        foreach (var proc in foreign)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                    proc.Kill();
+            }
+            catch
+            {
+            }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
     }
 
     private async Task RefreshStatusOnlyAsync()
@@ -1586,7 +1653,11 @@ public partial class MainWindow : Window
         RefreshLibraryList();
     }
 
-    private async void OnStartRendererClick(object sender, RoutedEventArgs e) => await StartRendererAndWaitAsync();
+    private async void OnStartRendererClick(object sender, RoutedEventArgs e)
+    {
+        await StopForeignRendererProcessesAsync();
+        await StartRendererAndWaitAsync();
+    }
 
     private static string? FindCompanionExe(string projectFolderName, string exeName)
     {

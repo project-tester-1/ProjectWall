@@ -304,7 +304,7 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 float clickShimmer = (ClickAge < 2.0) ? exp(-abs(length(p - float2((clickPt.x - 0.5) * aspect, clickPt.y)) - ClickAge * 0.5) * 14.0) * exp(-ClickAge * 1.8) : 0.0;
 
                 float3 aurora = float3(0.0, 0.0, 0.0);
-                [unroll]
+                [loop]
                 for (int layer = 0; layer < 18; layer++) {
                     float fl = (float)layer / 17.0;
                     float ySample = uv.y + fl * 0.24;

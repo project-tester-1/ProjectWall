@@ -1,0 +1,39 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #04090b;
+  overflow: hidden;
+  font-family: Consolas, 'Courier New', monospace;
+  user-select: none;
+}
+
+canvas#c {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-btn {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 10;
+  background: rgba(8, 22, 26, 0.78);
+  color: #5eead4;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 10px;
+  font-family: inherit;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  opacity: 0.28;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-btn:hover {
+  opacity: 0.96;
+  border-color: #5eead4;
+}
