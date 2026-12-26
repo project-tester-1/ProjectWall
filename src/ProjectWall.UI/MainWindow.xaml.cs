@@ -46,6 +46,18 @@ public partial class MainWindow : Window
         TurboGroup
     }
 
+    public static readonly DependencyProperty GridColumnsProperty = DependencyProperty.Register(
+        nameof(GridColumns),
+        typeof(int),
+        typeof(MainWindow),
+        new PropertyMetadata(3));
+
+    public int GridColumns
+    {
+        get => (int)GetValue(GridColumnsProperty);
+        set => SetValue(GridColumnsProperty, value);
+    }
+
     private readonly AppPaths _paths;
     private readonly LibraryStore _libraryStore;
     private readonly DynamicSceneStore _dynamicSceneStore;
@@ -106,7 +118,11 @@ public partial class MainWindow : Window
 
         Loaded += (_, _) =>
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, RefreshLibraryList);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                RefreshLibraryList();
+                UpdateLibraryGridColumns();
+            });
             _ = EnsureRendererRunningOnStartupAsync();
         };
     }
@@ -999,11 +1015,37 @@ public partial class MainWindow : Window
         QueueMissingThumbnails(cards);
     }
 
+    private void OnLibraryScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateLibraryGridColumns(e.NewSize.Width);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateLibraryGridColumns());
+    }
+
+    private void UpdateLibraryGridColumns(double? knownWidth = null)
+    {
+        var rawWidth = knownWidth ?? (LibraryScrollViewer.ViewportWidth > 0
+            ? LibraryScrollViewer.ViewportWidth
+            : LibraryScrollViewer.ActualWidth);
+        if (rawWidth <= 0)
+            return;
+
+        var scrollbarReserve = knownWidth.HasValue && LibraryScrollViewer.ComputedVerticalScrollBarVisibility == Visibility.Visible
+            ? SystemParameters.VerticalScrollBarWidth
+            : 0.0;
+        var available = Math.Max(1.0, rawWidth - scrollbarReserve);
+        var cols = Math.Max(1, (int)Math.Floor((available + 12.0) / 240.0));
+        if (GridColumns != cols)
+            GridColumns = cols;
+    }
+
     private void UpdateDetailsPanel(IReadOnlyList<LibraryCardView> cards)
     {
+        var prevVisibility = DetailsPanel.Visibility;
         if (_selectedIds.Count != 1)
         {
             DetailsPanel.Visibility = Visibility.Collapsed;
+            if (prevVisibility != DetailsPanel.Visibility)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateLibraryGridColumns());
             return;
         }
 
@@ -1012,10 +1054,14 @@ public partial class MainWindow : Window
         if (card is null)
         {
             DetailsPanel.Visibility = Visibility.Collapsed;
+            if (prevVisibility != DetailsPanel.Visibility)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateLibraryGridColumns());
             return;
         }
 
         DetailsPanel.Visibility = Visibility.Visible;
+        if (prevVisibility != DetailsPanel.Visibility)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateLibraryGridColumns());
         DetailThumbnail.Source = card.Thumbnail;
         DetailPlaceholder.Text = card.Thumbnail is null ? card.PlaceholderLabel : string.Empty;
         DetailNameText.Text = card.DisplayName;

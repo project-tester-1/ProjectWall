@@ -142,8 +142,9 @@ public class InteractiveAndAnimatedTests : IDisposable
         Assert.NotNull(InteractivePresets.FindById("liquid_aurora"));
         Assert.NotNull(InteractivePresets.FindById("constellation_pulse"));
 
-        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.Equal(13, BuiltInWebPresets.All.Count);
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_orbital_garden");
+        Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_origami_mesh");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_synth_pad");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_grand_piano");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_void_invaders");

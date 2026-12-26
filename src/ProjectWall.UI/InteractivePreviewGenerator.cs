@@ -69,9 +69,6 @@ internal static class InteractivePreviewGenerator
             case "preset_gravity_sand":
                 DrawGravitySand(pixels);
                 break;
-            case "preset_origami_mesh":
-                DrawOrigamiMesh(pixels);
-                break;
             case "preset_arcade_pinball":
                 DrawArcadePinball(pixels);
                 break;
@@ -378,15 +375,6 @@ internal static class InteractivePreviewGenerator
                 if (x + y > 170) SetPixel(p, x, y, 245, 198, 66);
         FillRect(p, 140, 102, 65, 33, 56, 189, 248);
         DrawGlowDot(p, 90, 58, 10, 249, 115, 22);
-    }
-
-    private static void DrawOrigamiMesh(byte[] p)
-    {
-        FillRect(p, 0, 0, Width, Height, 10, 13, 24);
-        for (var y = 0; y < Height; y += 34)
-            for (var x = 0; x < Width; x += 40)
-                DrawLine(p, x, y, x + 40, y + 34, 56, 189, 248);
-        DrawGlowDot(p, 120, 68, 22, 37, 99, 235);
     }
 
     private static void DrawArcadePinball(byte[] p)

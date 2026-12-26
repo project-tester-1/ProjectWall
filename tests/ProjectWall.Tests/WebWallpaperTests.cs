@@ -64,7 +64,7 @@ public class WebWallpaperTests : IDisposable
     [Fact]
     public void BuiltInWebPresetsAndNewInteractiveShadersResolve()
     {
-        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.Equal(13, BuiltInWebPresets.All.Count);
         foreach (var preset in BuiltInWebPresets.All)
         {
             var entry = BuiltInWebPresets.ResolveEntry(preset.Id);
@@ -75,6 +75,7 @@ public class WebWallpaperTests : IDisposable
         }
 
         Assert.Null(BuiltInWebPresets.ResolveEntry("preset_orbital_garden"));
+        Assert.Null(BuiltInWebPresets.ResolveEntry("preset_origami_mesh"));
         Assert.Null(BuiltInWebPresets.ResolveEntry("preset_synth_pad"));
         Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_grand_piano"));
 
@@ -146,7 +147,7 @@ public class WebWallpaperTests : IDisposable
                 Assert.True(File.Exists(imported.Entry.PreviewImagePath));
             }
 
-            Assert.Equal(14, store.Entries.Count);
+            Assert.Equal(13, store.Entries.Count);
         }
     }
 

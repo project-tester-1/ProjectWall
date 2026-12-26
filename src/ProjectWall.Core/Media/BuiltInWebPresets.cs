@@ -17,7 +17,6 @@ public static class BuiltInWebPresets
         new("preset_zen_pond", "Zen Koi Pond", "Articulated koi swimming beneath veined lily pads, lotus blooms, caustics, water ripples, and pentatonic chimes.", "zen_pond"),
         new("preset_grand_piano", "Acoustic Grand Piano", "Interactive multi-octave studio grand piano with polyphonic synthesis, sustain pedal, glissando, and demo pieces.", "grand_piano"),
         new("preset_gravity_sand", "Gravity Sand Sandbox", "12-element cellular physics sandbox with sand, water, fire, lava, acid, plants, gunpowder, and thermal reactions.", "gravity_sand"),
-        new("preset_origami_mesh", "Crystal Facet Mesh", "High-DPI 3D-lit faceted crystal tessellation with spring-damper ripples, specular cursor gleam, and themes.", "origami_mesh"),
         new("preset_arcade_pinball", "Neon Brick Breaker", "Multi-tier brick breaker with power-ups, bombs, AI auto-pilot or mouse play, and Easy/Normal/Hard modes.", "arcade_pinball"),
         new("preset_reactor_core", "Reactor Core HUD", "3D-projected holographic fusion core with counter-rotating telemetry rings, radiation meters, and cursor tilt.", "reactor_core"),
         new("preset_holi_burst", "Holi Color Burst", "Vibrant billowing powder plumes on pure black with cursor follow, idle bursts, and color/size controls.", "holi_burst"),

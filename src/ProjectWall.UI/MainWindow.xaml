@@ -161,13 +161,8 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,6">
                             <Button x:Name="BackToRootBtn" Visibility="Collapsed" Margin="0,0,10,0" Click="OnBackToRootClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{StaticResource PixelIconBack}" Style="{StaticResource PixelIconStyle}" Width="14" Height="14" Margin="0,0,6,0" />
@@ -178,57 +173,47 @@
                             <TextBlock x:Name="LibraryCountText" Text="" FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="10,2,0,0" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="ModeAllBtn" Content="ALL" Tag="All" Click="OnCategoryModeClick" Margin="0,0,4,0" ToolTip="Show all wallpapers" />
-                            <Button x:Name="ModeLiveBtn" Content="LIVE" Tag="Live" Click="OnCategoryModeClick" Margin="0,0,4,0" ToolTip="Show live, video, dynamic, interactive, and HTML5 wallpapers" />
-                            <Button x:Name="ModeStaticBtn" Content="STATIC" Tag="Static" Click="OnCategoryModeClick" Margin="0,0,4,0" ToolTip="Show static image wallpapers (0% GPU/CPU)" />
-                            <Button x:Name="ModeTurboBtn" Content="TURBO" Tag="Turbo" Click="OnCategoryModeClick" Margin="0,0,8,0" ToolTip="Show lightweight Turbo-friendly wallpapers" />
-                            <Button x:Name="TurboModeToggleBtn" Content="TURBO: OFF" Click="OnToggleTurboModeClick" Margin="0,0,8,0" ToolTip="Toggle Turbo Engine (55% render scale, 24 FPS cap)" />
-                            <Button x:Name="ToolbarAddFolderBtn" ToolTip="Import all supported media from a local folder" Click="OnImportFolderClick">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                            <Button x:Name="ModeAllBtn" Content="ALL" Tag="All" Click="OnCategoryModeClick" Margin="0,0,4,4" ToolTip="Show all wallpapers" />
+                            <Button x:Name="ModeLiveBtn" Content="LIVE" Tag="Live" Click="OnCategoryModeClick" Margin="0,0,4,4" ToolTip="Show live, video, dynamic, interactive, and HTML5 wallpapers" />
+                            <Button x:Name="ModeStaticBtn" Content="STATIC" Tag="Static" Click="OnCategoryModeClick" Margin="0,0,4,4" ToolTip="Show static image wallpapers (0% GPU/CPU)" />
+                            <Button x:Name="ModeTurboBtn" Content="TURBO" Tag="Turbo" Click="OnCategoryModeClick" Margin="0,0,8,4" ToolTip="Show lightweight Turbo-friendly wallpapers" />
+                            <Button x:Name="TurboModeToggleBtn" Content="TURBO: OFF" Click="OnToggleTurboModeClick" Margin="0,0,8,4" ToolTip="Toggle Turbo Engine (55% render scale, 24 FPS cap)" />
+                            <Button x:Name="ToolbarAddFolderBtn" Margin="0,0,0,4" ToolTip="Import all supported media from a local folder" Click="OnImportFolderClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{StaticResource PixelIconCollections}" Style="{StaticResource PixelIconStyle}" Width="14" Height="14" Margin="0,0,6,0" />
                                     <TextBlock Text="ADD FOLDER" />
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
-                    </Grid>
+                        </WrapPanel>
+                    </WrapPanel>
 
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Grid Width="150" Margin="0,0,6,0">
-                                <TextBox x:Name="SearchBox" Padding="8,5,26,5" ToolTip="Search media (Ctrl+F)" TextChanged="OnSearchTextChanged" AutomationProperties.Name="Search media" />
-                                <TextBlock x:Name="SearchPlaceholder" Text="Search..." Foreground="{StaticResource SecondaryTextBrush}" FontSize="12" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
-                                <Button x:Name="ClearSearchBtn" Visibility="Collapsed" Width="22" Height="22" MinHeight="22" Padding="0" HorizontalAlignment="Right" Margin="0,0,4,0" Click="OnClearSearchClick" ToolTip="Clear search (Esc)">
-                                    <Image Source="{StaticResource PixelIconClose}" Style="{StaticResource PixelIconStyle}" Width="10" Height="10" />
-                                </Button>
-                            </Grid>
-                            <ComboBox x:Name="MediaFilterCombo" Width="94" Margin="0,0,6,0" SelectionChanged="OnFilterChanged" AutomationProperties.Name="Filter media type" />
-                            <ComboBox x:Name="SortModeCombo" Width="118" Margin="0,0,6,0" SelectionChanged="OnSortModeChanged" AutomationProperties.Name="Sort media" />
-                            <ComboBox x:Name="DisplayTargetCombo" Width="106" Margin="0,0,6,0" AutomationProperties.Name="Target display" />
-                            <ComboBox x:Name="FitModeCombo" Width="78" Margin="0,0,6,0" SelectionChanged="OnFitModeChanged" AutomationProperties.Name="Wallpaper scaling mode" ToolTip="Scaling mode (Fill / Fit / Stretch / Center)" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="DesktopIconsToggleBtn" Content="Hide Icons" ToolTip="Show or hide desktop icons" Margin="0,0,6,0" Click="OnToggleDesktopIconsClick" />
-                            <Button x:Name="GridViewBtn" Margin="0,0,6,0" Click="OnGridViewClick" ToolTip="Grid view">
-                                <StackPanel Orientation="Horizontal">
-                                    <Image Source="{StaticResource PixelIconGrid}" Style="{StaticResource PixelIconStyle}" Width="13" Height="13" Margin="0,0,5,0" />
-                                    <TextBlock Text="GRID" />
-                                </StackPanel>
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Grid Width="150" Margin="0,0,6,4">
+                            <TextBox x:Name="SearchBox" Padding="8,5,26,5" ToolTip="Search media (Ctrl+F)" TextChanged="OnSearchTextChanged" AutomationProperties.Name="Search media" />
+                            <TextBlock x:Name="SearchPlaceholder" Text="Search..." Foreground="{StaticResource SecondaryTextBrush}" FontSize="12" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                            <Button x:Name="ClearSearchBtn" Visibility="Collapsed" Width="22" Height="22" MinHeight="22" Padding="0" HorizontalAlignment="Right" Margin="0,0,4,0" Click="OnClearSearchClick" ToolTip="Clear search (Esc)">
+                                <Image Source="{StaticResource PixelIconClose}" Style="{StaticResource PixelIconStyle}" Width="10" Height="10" />
                             </Button>
-                            <Button x:Name="ListViewBtn" Click="OnListViewClick" ToolTip="List view">
-                                <StackPanel Orientation="Horizontal">
-                                    <Image Source="{StaticResource PixelIconList}" Style="{StaticResource PixelIconStyle}" Width="13" Height="13" Margin="0,0,5,0" />
-                                    <TextBlock Text="LIST" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
+                        </Grid>
+                        <ComboBox x:Name="MediaFilterCombo" Width="104" Margin="0,0,6,4" SelectionChanged="OnFilterChanged" AutomationProperties.Name="Filter media type" />
+                        <ComboBox x:Name="SortModeCombo" Width="118" Margin="0,0,6,4" SelectionChanged="OnSortModeChanged" AutomationProperties.Name="Sort media" />
+                        <ComboBox x:Name="DisplayTargetCombo" Width="106" Margin="0,0,6,4" AutomationProperties.Name="Target display" />
+                        <ComboBox x:Name="FitModeCombo" Width="78" Margin="0,0,6,4" SelectionChanged="OnFitModeChanged" AutomationProperties.Name="Wallpaper scaling mode" ToolTip="Scaling mode (Fill / Fit / Stretch / Center)" />
+                        <Button x:Name="DesktopIconsToggleBtn" Content="Hide Icons" ToolTip="Show or hide desktop icons" Margin="0,0,6,4" Click="OnToggleDesktopIconsClick" />
+                        <Button x:Name="GridViewBtn" Margin="0,0,6,4" Click="OnGridViewClick" ToolTip="Grid view">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{StaticResource PixelIconGrid}" Style="{StaticResource PixelIconStyle}" Width="13" Height="13" Margin="0,0,5,0" />
+                                <TextBlock Text="GRID" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ListViewBtn" Margin="0,0,0,4" Click="OnListViewClick" ToolTip="List view">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{StaticResource PixelIconList}" Style="{StaticResource PixelIconStyle}" Width="13" Height="13" Margin="0,0,5,0" />
+                                <TextBlock Text="LIST" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </Grid>
 
                 <!-- Multi-Selection Bar -->
@@ -270,25 +255,24 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="LibraryScrollViewer" Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="OnLibraryScrollViewerSizeChanged">
                         <Grid>
                             <!-- Grid View -->
-                            <ItemsControl x:Name="LibraryGridControl">
+                            <ItemsControl x:Name="LibraryGridControl" Margin="-6,-6,-6,0">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <WrapPanel />
+                                        <UniformGrid Columns="{Binding GridColumns, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Top" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border x:Name="CardRoot"
-                                                Width="236"
                                                 Background="{Binding CardBackground}"
                                                 BorderBrush="{Binding CardBorderBrush}"
                                                 BorderThickness="2"
                                                 CornerRadius="0"
                                                 Padding="8"
-                                                Margin="0,0,12,12"
+                                                Margin="6"
                                                 Cursor="Hand"
                                                 Focusable="True"
                                                 FocusVisualStyle="{StaticResource FocusRingStyle}"
