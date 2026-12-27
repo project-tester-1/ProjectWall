@@ -4,18 +4,25 @@ namespace ProjectWall.Renderer.Win32;
 
 internal sealed partial class DesktopHostWindow : Form
 {
+    private const int GwlStyle = -16;
+    private const int GwlExStyle = -20;
+    private const int WsChild = 0x40000000;
+    private const int WsPopup = unchecked((int)0x80000000);
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
     private const int WsExTransparent = 0x00000020;
+    private const int WsExLayered = 0x00080000;
+    private const uint LwaAlpha = 0x00000002;
     private const uint SmtoNormal = 0x0000;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoActivate = 0x0010;
-    private static readonly IntPtr HwndBottom = new(1);
+    private const uint SwpFrameChanged = 0x0020;
 
     private readonly uint _taskbarCreatedMsg;
     private Rectangle _lastTargetBounds;
     private IntPtr _workerWHandle;
+    private bool _attachedToProgman;
 
     public DesktopHostWindow(Rectangle targetBounds)
     {
@@ -60,12 +67,23 @@ internal sealed partial class DesktopHostWindow : Form
     public bool AttachToDesktop(Rectangle targetBounds)
     {
         _lastTargetBounds = targetBounds;
-        _workerWHandle = ResolveWorkerW();
+        (_workerWHandle, _attachedToProgman) = ResolveWorkerW();
         if (_workerWHandle == IntPtr.Zero)
             return false;
 
         if (!IsHandleCreated)
             CreateHandle();
+
+        if (_attachedToProgman)
+        {
+            // Windows 11 24H2+ Progman uses WS_EX_NOREDIRECTIONBITMAP; child hosts must be layered WS_CHILD windows.
+            var style = GetWindowLong(Handle, GwlStyle);
+            SetWindowLong(Handle, GwlStyle, (style & ~WsPopup) | WsChild);
+
+            var exStyle = GetWindowLong(Handle, GwlExStyle);
+            SetWindowLong(Handle, GwlExStyle, exStyle | WsExLayered | WsExToolWindow | WsExNoActivate | WsExTransparent);
+            SetLayeredWindowAttributes(Handle, 0, 255, LwaAlpha);
+        }
 
         SetParent(Handle, _workerWHandle);
 
@@ -80,7 +98,7 @@ internal sealed partial class DesktopHostWindow : Form
             origin.Y,
             targetBounds.Width,
             targetBounds.Height,
-            SwpNoActivate);
+            SwpNoActivate | SwpFrameChanged);
 
         Show();
         EnsureBehindShellDefView();
@@ -108,9 +126,8 @@ internal sealed partial class DesktopHostWindow : Form
         if (parentHandle == IntPtr.Zero)
             return IntPtr.Zero;
 
-        // When attached directly to Progman (Windows 11 24H2+), stay behind SHELLDLL_DefView so desktop icons remain on top.
-        var defView = FindWindowEx(parentHandle, IntPtr.Zero, "SHELLDLL_DefView", null);
-        return defView != IntPtr.Zero ? HwndBottom : IntPtr.Zero;
+        // Place directly after SHELLDLL_DefView (below icons, above Progman/WorkerW static wallpaper).
+        return FindWindowEx(parentHandle, IntPtr.Zero, "SHELLDLL_DefView", null);
     }
 
     public void DetachFromDesktop()
@@ -122,13 +139,13 @@ internal sealed partial class DesktopHostWindow : Form
         }
     }
 
-    private static IntPtr ResolveWorkerW()
+    private static (IntPtr Handle, bool IsProgman) ResolveWorkerW()
     {
         var progman = FindWindow("Progman", null);
         if (progman == IntPtr.Zero)
-            return IntPtr.Zero;
+            return (IntPtr.Zero, false);
 
-        // 0x052C asks Progman to spawn the WorkerW layer behind desktop icons.
+        // Classic Windows 10 / 11 (pre-24H2) spawns a top-level WorkerW sibling behind SHELLDLL_DefView.
         SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, SmtoNormal, 1000, out _);
 
         IntPtr workerW = IntPtr.Zero;
@@ -144,11 +161,11 @@ internal sealed partial class DesktopHostWindow : Form
         }, IntPtr.Zero);
 
         if (workerW != IntPtr.Zero)
-            return workerW;
+            return (workerW, false);
 
-        // Windows 11 24H2+ fallback: WorkerW may be a direct child of Progman.
-        var childWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
-        return childWorker != IntPtr.Zero ? childWorker : progman;
+        // Windows 11 24H2+ Raised Desktop: ensure WorkerW is initialized under Progman, then attach directly to Progman behind SHELLDLL_DefView.
+        SendMessageTimeout(progman, 0x052C, new IntPtr(0x0D), new IntPtr(0x01), SmtoNormal, 1000, out _);
+        return (progman, true);
     }
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -182,6 +199,16 @@ internal sealed partial class DesktopHostWindow : Form
         uint fuFlags,
         uint uTimeout,
         out IntPtr lpdwResult);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static partial int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static partial int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
