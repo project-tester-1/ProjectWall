@@ -63,8 +63,8 @@ public static class InteractivePresets
             DefaultAccentHex: "#FACC15"),
         new InteractivePreset(
             Id: "minimal_clock_grid",
-            Name: "Minimal Clock Grid",
-            Description: "Crisp digital clock with a clean minimalist dot-matrix background.",
+            Name: "Samurai Horizon Clock",
+            Description: "Monochrome misty alpine mountains, lone samurai silhouette, drifting snow, and large day/date/time display.",
             ShaderKey: "minimal_clock_grid",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,
@@ -72,7 +72,7 @@ public static class InteractivePresets
         new InteractivePreset(
             Id: "infinity_runner",
             Name: "Infinity Runner",
-            Description: "3D neon green wireframe slope track with a rolling sphere and cursor steering.",
+            Description: "3D neon wireframe slope track with 10 regenerating obstacle zones, progressive speed ramping, and mouse steering.",
             ShaderKey: "infinity_runner",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,
@@ -88,7 +88,7 @@ public static class InteractivePresets
         new InteractivePreset(
             Id: "white_dragon",
             Name: "White Dragon",
-            Description: "Articulated white serpentine dragon on pure black that glides smoothly after your cursor.",
+            Description: "Luminous skeletal serpentine dragon with feathered wing rays that undulates smoothly toward your cursor.",
             ShaderKey: "white_dragon",
             DefaultSpeed: 1.0f,
             DefaultIntensity: 1.0f,

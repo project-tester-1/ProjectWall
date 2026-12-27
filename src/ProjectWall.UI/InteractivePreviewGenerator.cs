@@ -13,7 +13,7 @@ internal static class InteractivePreviewGenerator
     public static string EnsurePreviewPng(string thumbnailsDir, string presetId)
     {
         Directory.CreateDirectory(thumbnailsDir);
-        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v2.png");
+        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v3.png");
         if (File.Exists(path))
             return path;
 
@@ -264,32 +264,76 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawMinimalClock(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 13, 18, 32);
-        for (var y = 12; y < Height; y += 14)
+        for (var y = 0; y < Height; y++)
         {
-            for (var x = 12; x < Width; x += 14)
-                SetPixel(p, x, y, 42, 58, 92);
+            var ny = y / (double)Height;
+            for (var x = 0; x < Width; x++)
+            {
+                var nx = x / (double)Width;
+                var mist = Math.Exp(-Math.Pow((ny - 0.52) / 0.20, 2.0)) * Math.Exp(-Math.Pow((nx - 0.48) / 0.46, 2.0));
+                var v = 8.0 + ny * 26.0 + mist * 125.0;
+
+                // Distant ridge & central peak
+                var farRidge = 0.56 - 0.09 * Math.Exp(-Math.Pow((nx - 0.30) / 0.14, 2.0)) - 0.07 * Math.Exp(-Math.Pow((nx - 0.70) / 0.15, 2.0));
+                if (ny > farRidge) v = 48.0 + mist * 42.0;
+
+                var rockPeak = 1.05 - 0.49 * Math.Exp(-Math.Pow((nx - 0.47) / 0.16, 2.0)) - 0.22 * Math.Exp(-Math.Pow((nx - 0.90) / 0.14, 2.0));
+                if (ny > rockPeak) v = 6.0;
+
+                var byteV = (byte)Math.Clamp(v, 0.0, 255.0);
+                SetPixel(p, x, y, byteV, byteV, byteV);
+            }
         }
 
-        // Clean geometric 7-segment style "12:45"
-        DrawDigit(p, 62, 48, 1);
-        DrawDigit(p, 84, 48, 2);
-        FillRect(p, 114, 58, 4, 4, 250, 204, 21);
-        FillRect(p, 114, 72, 4, 4, 250, 204, 21);
-        DrawDigit(p, 128, 48, 4);
-        DrawDigit(p, 154, 48, 5);
+        // Windswept pine silhouette on left
+        DrawLine(p, 28, 128, 32, 62, 5, 5, 5);
+        DrawGlowDot(p, 28, 66, 13, 6, 6, 6);
+        DrawGlowDot(p, 16, 76, 11, 6, 6, 6);
+        DrawGlowDot(p, 42, 74, 10, 6, 6, 6);
+
+        // Straw-hat samurai silhouette atop central peak
+        FillRect(p, 110, 66, 4, 10, 4, 4, 4);
+        DrawLine(p, 105, 65, 112, 61, 4, 4, 4);
+        DrawLine(p, 112, 61, 119, 65, 4, 4, 4);
+        DrawLine(p, 109, 71, 103, 79, 4, 4, 4);
+
+        // Snow motes & crisp header / time display
+        for (var i = 0; i < 24; i++)
+            SetPixel(p, (i * 47 + 19) % Width, (i * 29 + 7) % 95, 225, 228, 235);
+
+        FillRect(p, 78, 16, 84, 2, 240, 244, 248);
+        FillRect(p, 94, 23, 52, 1, 195, 200, 208);
+        DrawDigit(p, 72, 30, 1);
+        DrawDigit(p, 94, 30, 2);
+        FillRect(p, 118, 40, 3, 3, 240, 244, 248);
+        FillRect(p, 118, 50, 3, 3, 240, 244, 248);
+        DrawDigit(p, 126, 30, 4);
+        DrawDigit(p, 148, 30, 5);
     }
 
     private static void DrawInfinityRunner(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 6, 12, 20);
+        FillRect(p, 0, 0, Width, Height, 10, 14, 12);
         const int vpX = Width / 2;
         const int vpY = 36;
+        for (var s = 0; s < 3; s++)
+        {
+            DrawLine(p, 14 + s * 14, 18 + s * 8, 14 + s * 14, 52, 22, 163, 74);
+            DrawLine(p, Width - 16 - s * 14, 18 + s * 8, Width - 16 - s * 14, 52, 22, 163, 74);
+        }
         for (var i = -4; i <= 4; i++)
-            DrawLine(p, vpX + i * 8, vpY, vpX + i * 36, Height - 1, 34, 197, 94);
-        for (var y = vpY + 8; y < Height; y += 12)
-            DrawLine(p, 16, y, Width - 16, y, 22, 163, 74);
-        DrawGlowDot(p, vpX, 96, 10, 74, 222, 128);
+            DrawLine(p, vpX + i * 7, vpY, vpX + i * 34, Height - 1, 34, 197, 94);
+        for (var y = vpY + 8; y < Height; y += 11)
+            DrawLine(p, 18, y, Width - 18, y, 22, 163, 74);
+        FillRect(p, vpX - 16, 62, 32, 5, 14, 165, 233);
+        FillRect(p, vpX + 18, 48, 14, 7, 239, 68, 68);
+        DrawGlowDot(p, vpX, 98, 14, 34, 197, 94);
+        for (var dy = -10; dy <= 10; dy++)
+            for (var dx = -10; dx <= 10; dx++)
+                if (dx * dx + dy * dy <= 100)
+                    SetPixel(p, vpX + dx, 98 + dy, 6, 12, 9);
+        DrawLine(p, vpX - 9, 98, vpX + 9, 98, 34, 211, 94);
+        DrawLine(p, vpX, 89, vpX, 107, 34, 211, 94);
     }
 
     private static void DrawRetroArcade(byte[] p)
@@ -317,16 +361,30 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawWhiteDragon(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
-        for (var i = 0; i < 16; i++)
+        FillRect(p, 0, 0, Width, Height, 6, 15, 22);
+        var prevX = 188;
+        var prevY = 66;
+        for (var i = 0; i < 18; i++)
         {
-            var t = i / 15.0;
-            var x = (int)(185 - i * 9);
-            var y = (int)(68 + Math.Sin(i * 0.55) * 24);
-            var r = Math.Max(2, (int)(9 - t * 6));
-            DrawGlowDot(p, x, y, r, 235, 242, 255);
+            var t = i / 17.0;
+            var x = (int)(182 - i * 8);
+            var y = (int)(68 + Math.Sin(i * 0.52) * 24);
+            DrawLine(p, prevX, prevY, x, y, 185, 244, 246);
+            var r = Math.Max(2, (int)(5 - t * 3));
+            DrawGlowDot(p, x, y, r, 185, 244, 246);
+            if (i is 3 or 8)
+            {
+                var scale = i == 3 ? 22 : 14;
+                for (var f = -2; f <= 2; f++)
+                {
+                    DrawLine(p, x, y, x - 12 + f * 3, y - scale, 165, 238, 242);
+                    DrawLine(p, x, y, x - 12 + f * 3, y + scale, 165, 238, 242);
+                }
+            }
+            prevX = x;
+            prevY = y;
         }
-        DrawGlowDot(p, 189, 66, 3, 56, 189, 248);
+        DrawGlowDot(p, 188, 66, 4, 240, 252, 255);
     }
 
     private static void DrawGrandPiano(byte[] p)

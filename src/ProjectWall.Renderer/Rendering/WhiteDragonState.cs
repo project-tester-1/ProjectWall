@@ -57,7 +57,7 @@ internal sealed class WhiteDragonState
 
         _joints[0] = head;
 
-        const float segLen = 0.036f;
+        const float segLen = 0.044f;
         for (var i = 1; i < JointCount; i++)
         {
             var prev = _joints[i - 1];
@@ -70,7 +70,7 @@ internal sealed class WhiteDragonState
                 delta /= len;
 
             var perp = new Vector2(-delta.Y, delta.X);
-            var wave = MathF.Sin(_phase - i * 0.55f) * 0.0022f * (i / (float)JointCount);
+            var wave = MathF.Sin(_phase - i * 0.52f) * 0.0028f * (0.25f + i / (float)JointCount);
             _joints[i] = prev + delta * segLen + perp * wave;
         }
 

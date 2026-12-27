@@ -847,7 +847,7 @@ public partial class MainWindow : Window
                     .Select(p =>
                     {
                         var isSelected = _selectedIds.Contains(p.Id);
-                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v2.png");
+                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v3.png");
                         var thumb = LoadThumbnail(previewPath, false);
                         return new LibraryCardView(
                             IsFolder: false,
@@ -963,7 +963,7 @@ public partial class MainWindow : Window
                     {
                         var cardId = $"web:{p.Id}";
                         var isSelected = _selectedIds.Contains(cardId);
-                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v2.png");
+                        var previewPath = Path.Combine(_paths.ThumbnailsDir, $"interactive_{p.Id}_v3.png");
                         var thumb = LoadThumbnail(previewPath, false);
                         return new LibraryCardView(
                             IsFolder: false,

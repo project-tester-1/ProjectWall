@@ -45,6 +45,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ResourceWatchdog _watchdog;
     private readonly DesktopPhysicsWorld _physicsWorld;
     private readonly RetroArcadeState _retroArcade = new();
+    private readonly InfinityRunnerState _infinityRunner = new();
     private readonly WhiteDragonState _whiteDragon = new();
     private DesktopColliderTracker? _colliderTracker;
     private DesktopMouseTracker? _mouseTracker;
@@ -791,8 +792,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
             ReleaseWebHosts();
 
-        foreach (var sp in _shaderPresenters)
+            foreach (var sp in _shaderPresenters)
                 sp.SetPreset(preset.ShaderKey);
+
+            if (string.Equals(preset.ShaderKey, "infinity_runner", StringComparison.OrdinalIgnoreCase))
+                _infinityRunner.Reset();
+            else if (string.Equals(preset.ShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
+                _whiteDragon.Reset();
 
             _interactiveActive = true;
             _dynamicSceneActive = false;
@@ -1266,6 +1272,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 {
                     customOverride = _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, _settings.InteractiveDifficulty);
                     extraParams = new System.Numerics.Vector4(_retroArcade.Level + (0.5f + _retroArcade.AlienSwayX), (float)_settings.InteractiveDifficulty, _retroArcade.EnemyBulletPacked, _retroArcade.ShieldFlash);
+                }
+                else if (string.Equals(_activeShaderKey, "infinity_runner", StringComparison.OrdinalIgnoreCase))
+                {
+                    customOverride = _infinityRunner.Step(interactiveDt, mouse.X, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, _settings.InteractiveDifficulty, dragonJoints);
+                    extraParams = new System.Numerics.Vector4(_infinityRunner.SteerTilt, (float)_settings.InteractiveDifficulty, _infinityRunner.HitFlash, 0f);
+                    hasDragon = true;
                 }
                 else
                 {

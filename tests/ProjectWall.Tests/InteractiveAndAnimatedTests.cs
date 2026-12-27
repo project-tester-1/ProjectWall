@@ -214,6 +214,47 @@ public class InteractiveAndAnimatedTests : IDisposable
         // Rebuilt Cyber Horizon must use forward-moving golden cloud ocean and foreground mountain ridges
         Assert.Contains("cloudOceanFbm", sources["cyber_horizon"], StringComparison.Ordinal);
         Assert.Contains("leftPeak", sources["cyber_horizon"], StringComparison.Ordinal);
+        // Samurai Clock uses DateParams and vector glyph rendering
+        Assert.Contains("DateParams", sources["minimal_clock_grid"], StringComparison.Ordinal);
+        Assert.Contains("sampleGlyph", sources["minimal_clock_grid"], StringComparison.Ordinal);
+        // Infinity Runner uses DragonJoints zone descriptors and 10 zone variants
+        Assert.Contains("DragonJoints", sources["infinity_runner"], StringComparison.Ordinal);
+        // White Dragon uses skeletal wing fans
+        Assert.Contains("sampleWingFan", sources["white_dragon"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InfinityRunnerStateRampsSpeedAndRegeneratesTenZones()
+    {
+        var easy = new InfinityRunnerState();
+        var hard = new InfinityRunnerState();
+        Span<System.Numerics.Vector4> zones = stackalloc System.Numerics.Vector4[InfinityRunnerState.VisibleSegments];
+        var seenZones = new HashSet<int>();
+
+        float initialSpeed = 0f;
+        float finalSpeed = 0f;
+
+        for (var i = 0; i < 420; i++)
+        {
+            var eOut = easy.Step(0.05f, 0.35f, 1.0f, true, GameDifficulty.Easy, zones);
+            var hOut = hard.Step(0.05f, 0.65f, 1.0f, true, GameDifficulty.Hard, zones);
+            if (i == 0) initialSpeed = hOut.Z;
+            finalSpeed = hOut.Z;
+
+            Assert.False(float.IsNaN(eOut.X) || float.IsNaN(hOut.X));
+            Assert.InRange(eOut.X, -1.5f, 1.5f);
+            Assert.InRange(hOut.X, -1.5f, 1.5f);
+            for (var s = 0; s < InfinityRunnerState.VisibleSegments; s++)
+            {
+                var zType = (int)MathF.Round(zones[s].X);
+                Assert.InRange(zType, 0, InfinityRunnerState.ZoneVariantCount - 1);
+                seenZones.Add(zType);
+            }
+        }
+
+        Assert.True(finalSpeed > initialSpeed, "InfinityRunnerState speed should ramp progressively over distance.");
+        Assert.True(hard.CurrentSpeed > easy.CurrentSpeed, "Hard difficulty should run faster than Easy.");
+        Assert.Equal(InfinityRunnerState.ZoneVariantCount, seenZones.Count);
     }
 
     public void Dispose()
