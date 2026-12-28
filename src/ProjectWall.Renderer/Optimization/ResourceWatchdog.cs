@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using ProjectWall.Core.Watchdog;
 
@@ -17,7 +18,12 @@ internal sealed partial class ResourceWatchdog : IDisposable
     private ulong _prevKernel;
     private ulong _prevUser;
     private bool _hasCpuBaseline;
+    private double _latestCpuPercent;
+    private double _latestGpuPercent;
     private bool _disposed;
+
+    public double LatestCpuPercent => _latestCpuPercent;
+    public double LatestGpuPercent => _latestGpuPercent;
 
     public event Action<WatchdogAction, double, double, double>? ActionTriggered;
     public event Action? Heartbeat;
@@ -45,6 +51,8 @@ internal sealed partial class ResourceWatchdog : IDisposable
         var ramMb = _currentProcess.WorkingSet64 / (1024.0 * 1024.0);
         var cpuPercent = SampleCpuPercent();
         var gpuPercent = SampleGpuPercent();
+        _latestCpuPercent = cpuPercent;
+        _latestGpuPercent = gpuPercent;
 
         var now = DateTimeOffset.UtcNow;
         if ((now - _lastGpuRefreshUtc).TotalSeconds >= 15 &&
@@ -202,9 +210,71 @@ internal sealed partial class ResourceWatchdog : IDisposable
         public uint dwHighDateTime;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MEMORYSTATUSEX
+    {
+        public uint dwLength;
+        public uint dwMemoryLoad;
+        public ulong ullTotalPhys;
+        public ulong ullAvailPhys;
+        public ulong ullTotalPageFile;
+        public ulong ullAvailPageFile;
+        public ulong ullTotalVirtual;
+        public ulong ullAvailVirtual;
+        public ulong ullAvailExtendedVirtual;
+    }
+
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetSystemTimes(out FILETIME lpIdleTime, out FILETIME lpKernelTime, out FILETIME lpUserTime);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
+
+    public (double CpuPercent, double GpuPercent, double RamPercent, double RamUsedGb, double RamTotalGb, string NetworkType) SampleSystemTelemetry()
+    {
+        var cpu = _latestCpuPercent;
+        var gpu = _latestGpuPercent;
+        double ramPct = 0, ramUsedGb = 0, ramTotalGb = 0;
+
+        var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+        if (GlobalMemoryStatusEx(ref mem) && mem.ullTotalPhys > 0)
+        {
+            ramTotalGb = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+            ramUsedGb = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024.0 * 1024.0 * 1024.0);
+            ramPct = Math.Clamp(mem.dwMemoryLoad, 0u, 100u);
+        }
+
+        var netType = "OFFLINE";
+        try
+        {
+            if (NetworkInterface.GetIsNetworkAvailable())
+            {
+                var up = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up &&
+                                n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+                                n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+                    .ToList();
+
+                if (up.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                                n.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet))
+                    netType = "ETHERNET";
+                else if (up.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211))
+                    netType = "WI-FI";
+                else if (up.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Wwanpp ||
+                                     n.NetworkInterfaceType == NetworkInterfaceType.Wwanpp2))
+                    netType = "CELLULAR";
+                else if (up.Count > 0)
+                    netType = "ONLINE";
+            }
+        }
+        catch
+        {
+        }
+
+        return (cpu, gpu, ramPct, ramUsedGb, ramTotalGb, netType);
+    }
 
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

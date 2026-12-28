@@ -12,13 +12,14 @@ public static class BuiltInWebPresets
 {
     public static IReadOnlyList<BuiltInWebPreset> All { get; } =
     [
+        new("preset_project_wall", "PROJECT WALL", "3D particle singularity morphing between a shimmering orb, curl-folded starlight waves, and PROJECT WALL in capital letters.", "project_wall"),
         new("preset_cyber_deck", "CyberDeck Tactical Case", "3D tilted tactical attaché case: drag, rotate, swap, and combine gear with difficulty modes and ambient synth.", "cyber_deck"),
         new("preset_fluid_ink", "Fluid Ink Studio", "Interactive swirling neon ink ribbons and particle currents driven by cursor velocity and click bursts.", "fluid_ink"),
         new("preset_zen_pond", "Zen Koi Pond", "Articulated koi swimming beneath veined lily pads, lotus blooms, caustics, water ripples, and pentatonic chimes.", "zen_pond"),
         new("preset_grand_piano", "Acoustic Grand Piano", "Interactive multi-octave studio grand piano with polyphonic synthesis, sustain pedal, glissando, and demo pieces.", "grand_piano"),
         new("preset_gravity_sand", "Gravity Sand Sandbox", "12-element cellular physics sandbox with sand, water, fire, lava, acid, plants, gunpowder, and thermal reactions.", "gravity_sand"),
         new("preset_arcade_pinball", "Neon Brick Breaker", "Multi-tier brick breaker with power-ups, bombs, AI auto-pilot or mouse play, and Easy/Normal/Hard modes.", "arcade_pinball"),
-        new("preset_reactor_core", "Reactor Core HUD", "3D-projected holographic fusion core with counter-rotating telemetry rings, radiation meters, and cursor tilt.", "reactor_core"),
+        new("preset_reactor_core", "RX-2100 Propulsion Reactor", "Photorealistic 3D experimental aerospace reactor with multi-stage turbines, magnetic containment core, cutaway view, 5 cameras, and telemetry HUD.", "reactor_core"),
         new("preset_holi_burst", "Holi Color Burst", "Vibrant billowing powder plumes on pure black with cursor follow, idle bursts, and color/size controls.", "holi_burst"),
         new("preset_winged_dragon", "Winged Serpentine Dragon", "40-segment articulated silver-gray finned dragon gliding smoothly after your cursor on pure black.", "winged_dragon"),
         new("preset_reptile_cursor", "Wireframe Reptile Cursor", "10-legged procedural IK skeletal reptile crawling toward your cursor and patrolling when idle.", "reptile_cursor"),

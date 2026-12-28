@@ -95,6 +95,16 @@ public partial class MainWindow : Window
         FitModeCombo.SelectedItem = _settings.FitMode;
         InteractiveDifficultyCombo.ItemsSource = Enum.GetValues<GameDifficulty>();
         InteractiveDifficultyCombo.SelectedItem = _settings.InteractiveDifficulty;
+        InteractiveStyleCombo.ItemsSource = new[]
+        {
+            "Neon Silk (Cyan / Violet)",
+            "Molten Gold (Amber / Magma)",
+            "Bioluminescent Tide (Emerald / Teal)",
+            "Iridescent Chrome (Liquid Mercury)",
+            "Plasma Velvet (Crimson / Rose)",
+            "Frost Prism (Ice / Crystal)"
+        };
+        InteractiveStyleCombo.SelectedIndex = Math.Clamp(_settings.InteractiveStyleIndex, 0, 5);
         MediaFilterCombo.ItemsSource = new[] { "All media", "Images", "Videos", "Animated", "Interactive", "Dynamic", "Web (HTML5)", "Live", "Turbo" };
         MediaFilterCombo.SelectedIndex = 0;
 
@@ -1084,10 +1094,12 @@ public partial class MainWindow : Window
                 InteractiveSpeedValue.Text = $"{InteractiveSpeedSlider.Value:0.0}x";
                 InteractiveIntensityValue.Text = $"{InteractiveIntensitySlider.Value:0.0}x";
                 InteractiveCursorBox.IsChecked = _settings.InteractiveCursorReactive;
-                InteractiveDifficultyPanel.Visibility = card.Id is "retro_arcade" or "infinity_runner"
+                InteractiveDifficultyPanel.Visibility = Visibility.Collapsed;
+                InteractiveDifficultyCombo.SelectedItem = _settings.InteractiveDifficulty;
+                InteractiveStylePanel.Visibility = card.Id is "liquid_aurora"
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-                InteractiveDifficultyCombo.SelectedItem = _settings.InteractiveDifficulty;
+                InteractiveStyleCombo.SelectedIndex = Math.Clamp(_settings.InteractiveStyleIndex, 0, 5);
             }
             finally
             {
@@ -1097,6 +1109,7 @@ public partial class MainWindow : Window
         else
         {
             InteractiveDifficultyPanel.Visibility = Visibility.Collapsed;
+            InteractiveStylePanel.Visibility = Visibility.Collapsed;
         }
         DetailsPanel.Tag = card;
     }
@@ -1119,6 +1132,12 @@ public partial class MainWindow : Window
             await SendInteractiveParamsUpdateAsync();
     }
 
+    private async void OnInteractiveStyleChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressEffectSync && IsLoaded)
+            await SendInteractiveParamsUpdateAsync();
+    }
+
     private async Task SendInteractiveParamsUpdateAsync()
     {
         var speed = Math.Round(Math.Clamp(InteractiveSpeedSlider.Value, 0.2, 2.5), 2);
@@ -1127,6 +1146,7 @@ public partial class MainWindow : Window
         var difficulty = InteractiveDifficultyCombo.SelectedItem is GameDifficulty gd
             ? gd
             : _settings.InteractiveDifficulty;
+        var styleIndex = Math.Clamp(InteractiveStyleCombo.SelectedIndex, 0, 5);
 
         InteractiveSpeedValue.Text = $"{speed:0.0}x";
         InteractiveIntensityValue.Text = $"{intensity:0.0}x";
@@ -1135,8 +1155,9 @@ public partial class MainWindow : Window
         _settings.InteractiveIntensity = intensity;
         _settings.InteractiveCursorReactive = cursorReactive;
         _settings.InteractiveDifficulty = difficulty;
+        _settings.InteractiveStyleIndex = styleIndex;
 
-        var payload = JsonSerializer.Serialize(new EffectParamsUpdate(speed, intensity, null, cursorReactive, difficulty));
+        var payload = JsonSerializer.Serialize(new EffectParamsUpdate(speed, intensity, null, cursorReactive, difficulty, styleIndex));
         await IpcProtocol.SendAsync(new IpcRequest(IpcCommandType.UpdateEffectParams, payload));
     }
 

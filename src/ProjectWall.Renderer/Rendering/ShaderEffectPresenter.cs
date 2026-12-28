@@ -283,23 +283,33 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 return v;
             }
 
-            float evalLiquid(float2 p, float t, out float2 q, out float2 r) {
+            float evalLiquid(float2 p, float t, int styleIdx, out float2 q, out float2 r) {
+                float warp1 = (styleIdx == 1) ? 1.56 : (styleIdx == 3 ? 1.24 : 1.38);
+                float warp2 = (styleIdx == 5) ? 1.64 : (styleIdx == 4 ? 1.30 : 1.48);
+                float freqMul = (styleIdx == 2) ? 1.22 : (styleIdx == 5 ? 1.36 : 0.88);
+
                 q = float2(
-                    fluidFbm(p * 0.88 + float2(t * 0.13, -t * 0.08)),
-                    fluidFbm(p * 0.88 + float2(-t * 0.10 + 5.2, t * 0.12 + 1.7))
+                    fluidFbm(p * freqMul + float2(t * 0.13, -t * 0.08)),
+                    fluidFbm(p * freqMul + float2(-t * 0.10 + 5.2, t * 0.12 + 1.7))
                 );
                 q += 0.20 * float2(sin(p.y * 1.25 + t * 0.30), cos(p.x * 1.15 - t * 0.25));
 
-                float2 p1 = p + 1.38 * q;
+                float2 p1 = p + warp1 * q;
                 r = float2(
                     fluidFbm(p1 * 1.10 + float2(-t * 0.15 + 3.4, t * 0.11 + 8.1)),
                     fluidFbm(p1 * 1.10 + float2(t * 0.12 + 9.2, -t * 0.14 + 2.8))
                 );
                 r += 0.14 * float2(sin(q.y * 3.8 - t * 0.32), cos(q.x * 3.8 + t * 0.28));
 
-                float2 p2 = p + 1.48 * r + 0.32 * q;
+                float2 p2 = p + warp2 * r + 0.32 * q;
                 float f = fluidFbm(p2 * 1.05 + float2(t * 0.09, -t * 0.07));
-                f += 0.26 * sin(p2.x * 1.55 - p2.y * 1.25 + f * 3.0 + t * 0.24);
+                if (styleIdx == 2) {
+                    f += 0.22 * sin(p2.x * 2.5 + t * 0.3) * cos(p2.y * 2.5 - t * 0.25);
+                } else if (styleIdx == 5) {
+                    f += 0.28 * abs(sin(p2.x * 1.85 - p2.y * 1.45 + f * 3.2 + t * 0.22));
+                } else {
+                    f += 0.26 * sin(p2.x * 1.55 - p2.y * 1.25 + f * 3.0 + t * 0.24);
+                }
                 return f;
             }
 
@@ -309,6 +319,7 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 float2 cursor = (Mouse.xy - 0.5) * float2(aspect, 1.0) * 1.85;
                 float2 clickP = (Mouse.zw - 0.5) * float2(aspect, 1.0) * 1.85;
                 float t = Time * Speed * 0.85;
+                int styleIdx = clamp((int)round(ExtraParams.z), 0, 5);
 
                 float cursorGlow = 0.0;
                 float clickPulse = 0.0;
@@ -336,56 +347,93 @@ internal sealed class ShaderEffectPresenter : IDisposable
 
                 float2 q, r, qUnused, rUnused;
                 float eps = 0.009;
-                float f0 = evalLiquid(p, t, q, r);
-                float fx = evalLiquid(p + float2(eps, 0.0), t, qUnused, rUnused);
-                float fy = evalLiquid(p + float2(0.0, eps), t, qUnused, rUnused);
+                float f0 = evalLiquid(p, t, styleIdx, q, r);
+                float fx = evalLiquid(p + float2(eps, 0.0), t, styleIdx, qUnused, rUnused);
+                float fy = evalLiquid(p + float2(0.0, eps), t, styleIdx, qUnused, rUnused);
 
                 float2 grad = float2(fx - f0, fy - f0) / eps;
-                float3 N = normalize(float3(-grad.x * 1.35, -grad.y * 1.35, 1.0));
+                float normalTilt = (styleIdx == 5) ? 1.75 : (styleIdx == 4 ? 1.05 : 1.35);
+                float3 N = normalize(float3(-grad.x * normalTilt, -grad.y * normalTilt, 1.0));
 
-                float phase = f0 * 6.4 + (r.x - r.y) * 1.9;
-                float ridge = exp(-pow(sin(phase) * 3.4, 2.0));
-                float silkVeil = pow(saturate(0.5 + 0.5 * cos(phase * 0.5 + 0.85)), 4.2);
+                float phaseMul = (styleIdx == 5) ? 8.2 : (styleIdx == 4 ? 5.1 : 6.4);
+                float phase = f0 * phaseMul + (r.x - r.y) * 1.9;
+                float ridgePow = (styleIdx == 5) ? 4.8 : (styleIdx == 4 ? 2.4 : 3.4);
+                float ridge = exp(-pow(sin(phase) * ridgePow, 2.0));
+                float silkVeil = pow(saturate(0.5 + 0.5 * cos(phase * 0.5 + 0.85)), (styleIdx == 4) ? 2.6 : 4.2);
                 float rimFilament = exp(-pow(sin(phase * 2.0 + 0.65) * 5.2, 2.0));
 
                 float3 L1 = normalize(float3(0.55, -0.72, 0.45));
                 float3 L2 = normalize(float3(-0.68, 0.52, 0.52));
                 float3 H1 = normalize(L1 + float3(0.0, 0.0, 1.0));
                 float3 H2 = normalize(L2 + float3(0.0, 0.0, 1.0));
-                float spec1 = pow(saturate(dot(N, H1)), 22.0);
+                float specPow = (styleIdx == 3) ? 38.0 : (styleIdx == 1 ? 28.0 : (styleIdx == 4 ? 12.0 : 22.0));
+                float spec1 = pow(saturate(dot(N, H1)), specPow);
                 float spec2 = pow(saturate(dot(N, H2)), 16.0);
                 float fresnel = pow(1.0 - saturate(N.z), 2.5);
 
                 float mixA = saturate(0.5 + 0.5 * sin(f0 * 4.4 + q.x * 2.6 + t * 0.14));
                 float mixB = saturate(0.5 + 0.5 * cos(r.y * 3.4 - f0 * 2.8 - t * 0.11));
 
-                float3 cCobalt = float3(0.05, 0.24, 0.98);
-                float3 cCyan = float3(0.00, 0.90, 1.00);
-                float3 cViolet = float3(0.54, 0.14, 0.98);
-                float3 cMagenta = float3(0.96, 0.18, 0.56);
+                float3 cA = float3(0.05, 0.24, 0.98);
+                float3 cB = float3(0.00, 0.90, 1.00);
+                float3 cC = float3(0.54, 0.14, 0.98);
+                float3 cD = float3(0.96, 0.18, 0.56);
 
-                float3 neonBase = lerp(cCobalt, cCyan, smoothstep(0.18, 0.82, mixA));
-                neonBase = lerp(neonBase, cViolet, mixB * 0.52);
-                neonBase = lerp(neonBase, cMagenta, pow(mixA * mixB, 1.8) * 0.55);
-                neonBase = lerp(neonBase, AccentColor.rgb, 0.34);
+                if (styleIdx == 1) {
+                    // Molten Gold / Copper Magma
+                    cA = float3(0.45, 0.10, 0.02);
+                    cB = float3(0.98, 0.58, 0.08);
+                    cC = float3(1.00, 0.84, 0.28);
+                    cD = float3(0.95, 0.24, 0.08);
+                } else if (styleIdx == 2) {
+                    // Bioluminescent Tide
+                    cA = float3(0.02, 0.26, 0.24);
+                    cB = float3(0.08, 0.92, 0.62);
+                    cC = float3(0.04, 0.68, 0.88);
+                    cD = float3(0.48, 1.00, 0.78);
+                } else if (styleIdx == 3) {
+                    // Iridescent Chrome
+                    float irid = f0 * 4.5 + fresnel * 3.2;
+                    cA = float3(0.24, 0.28, 0.36);
+                    cB = 0.55 + 0.45 * cos(irid + float3(0.0, 2.1, 4.2));
+                    cC = float3(0.75, 0.84, 0.96);
+                    cD = 0.50 + 0.45 * sin(irid * 1.4 + float3(1.0, 3.0, 5.0));
+                } else if (styleIdx == 4) {
+                    // Plasma Velvet
+                    cA = float3(0.28, 0.02, 0.16);
+                    cB = float3(0.92, 0.14, 0.42);
+                    cC = float3(0.58, 0.10, 0.86);
+                    cD = float3(1.00, 0.46, 0.64);
+                } else if (styleIdx == 5) {
+                    // Frost Prism
+                    cA = float3(0.08, 0.24, 0.62);
+                    cB = float3(0.42, 0.86, 1.00);
+                    cC = float3(0.86, 0.96, 1.00);
+                    cD = float3(0.32, 0.52, 0.98);
+                }
+
+                float3 neonBase = lerp(cA, cB, smoothstep(0.18, 0.82, mixA));
+                neonBase = lerp(neonBase, cC, mixB * 0.52);
+                neonBase = lerp(neonBase, cD, pow(mixA * mixB, 1.8) * 0.55);
+                if (styleIdx == 0)
+                    neonBase = lerp(neonBase, AccentColor.rgb, 0.30);
 
                 float bodyEnergy = ridge * 0.96 + silkVeil * 0.32 + rimFilament * 0.45;
-                float foldGate = smoothstep(0.16, 0.82, ridge + rimFilament * 0.55 + fresnel * 0.38);
+                float foldGate = smoothstep(styleIdx == 4 ? 0.10 : 0.16, 0.82, ridge + rimFilament * 0.55 + fresnel * 0.38);
 
-                float3 specCol1 = lerp(float3(0.82, 0.97, 1.0), neonBase * 1.1 + 0.35, 0.30);
-                float3 specCol2 = lerp(cMagenta, float3(1.0, 0.78, 0.42), 0.58);
+                float3 specCol1 = lerp(float3(0.88, 0.97, 1.0), neonBase * 1.1 + 0.35, 0.30);
+                float3 specCol2 = lerp(cD, float3(1.0, 0.82, 0.48), 0.52);
 
-                // Deep OLED black backdrop (#000000-#03050a) in liquid troughs
                 float3 col = float3(0.001, 0.002, 0.006) * foldGate;
                 col += neonBase * bodyEnergy * foldGate * (0.90 + fresnel * 0.85);
-                col += specCol1 * spec1 * foldGate * (0.35 + ridge * 0.95 + rimFilament * 0.55);
+                col += specCol1 * spec1 * foldGate * ((styleIdx == 3 ? 0.72 : 0.35) + ridge * 0.95 + rimFilament * 0.55);
                 col += specCol2 * spec2 * foldGate * (0.22 + fresnel * 0.70);
 
                 if (CursorReactive > 0.5) {
                     col *= (1.0 + cursorGlow * 0.58);
-                    col += lerp(cCyan, AccentColor.rgb, 0.45) * cursorGlow * 0.14;
+                    col += lerp(cB, AccentColor.rgb, 0.35) * cursorGlow * 0.14;
                     if (ClickAge < 2.4) {
-                        float3 pulseTint = lerp(cCyan, cMagenta, 0.5 + 0.5 * sin(ClickAge * 3.8));
+                        float3 pulseTint = lerp(cB, cD, 0.5 + 0.5 * sin(ClickAge * 3.8));
                         col += pulseTint * clickPulse * 0.78;
                     }
                 }
@@ -423,126 +471,282 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 return v;
             }
 
+            float oceanWaveH(float2 wp, float t) {
+                float w = 0.0;
+                w += sin(wp.y * 2.2 + wp.x * 0.65 - t * 1.9) * 0.28;
+                w += sin(wp.y * 4.6 - wp.x * 1.45 - t * 2.7) * 0.14;
+                w += (cloudOceanFbm(wp * float2(0.85, 1.35) + float2(0.0, t * 0.35)) - 0.5) * 0.52;
+                return w;
+            }
+
+            float sdSeg2(float2 p, float2 a, float2 b) {
+                float2 pa = p - a, ba = b - a;
+                float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+                return length(pa - ba * h);
+            }
+
+            float sdBox2(float2 p, float2 b) {
+                float2 d = abs(p) - b;
+                return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+            }
+
             float4 main(PSIn input) : SV_TARGET {
                 float aspect = Resolution.x / max(Resolution.y, 1.0);
                 float2 uv = input.uv;
                 float t = Time * Speed;
-                float2 par = CursorReactive > 0.5 ? (Mouse.xy - 0.5) * float2(0.055, 0.032) : float2(0.0, 0.0);
+                float2 par = CursorReactive > 0.5 ? (Mouse.xy - 0.5) * float2(0.055, 0.030) : float2(0.0, 0.0);
 
-                float horizon = 0.44 + par.y * 0.55;
-                float2 sunPos = float2(0.46 - par.x * 0.80, horizon - 0.145 - par.y * 0.30);
+                float horizon = 0.41 + par.y * 0.50;
+                float2 sunPos = float2(0.50 - par.x * 0.72, horizon - 0.125 - par.y * 0.26);
 
                 float skyY = saturate((horizon - uv.y) / max(horizon, 0.01));
-                float3 upperSlate = float3(0.56, 0.67, 0.72);
-                float3 midPeach = float3(0.95, 0.65, 0.40);
-                float3 horizonGold = lerp(float3(1.00, 0.75, 0.36), AccentColor.rgb, 0.18);
+                float3 upperSlate = float3(0.24, 0.42, 0.62);
+                float3 midPeach = float3(0.94, 0.58, 0.36);
+                float3 horizonGold = lerp(float3(1.00, 0.78, 0.40), AccentColor.rgb, 0.14);
 
-                float3 skyCol = lerp(horizonGold, midPeach, smoothstep(0.0, 0.38, skyY));
+                float3 skyCol = lerp(horizonGold, midPeach, smoothstep(0.0, 0.40, skyY));
                 skyCol = lerp(skyCol, upperSlate, smoothstep(0.32, 0.96, skyY));
-                float sunXGlow = exp(-pow((uv.x - sunPos.x) * 2.1, 2.0)) * exp(-abs(uv.y - horizon) * 4.5);
-                skyCol += float3(0.30, 0.15, 0.03) * sunXGlow;
+                float sunXGlow = exp(-pow((uv.x - sunPos.x) * 2.0, 2.0)) * exp(-abs(uv.y - horizon) * 4.2);
+                skyCol += float3(0.32, 0.16, 0.04) * sunXGlow;
+
+                // Soft horizon cloud wisps
+                if (uv.y < horizon) {
+                    float cN = cloudOceanFbm(float2(uv.x * 3.8 + t * 0.015, skyY * 5.2));
+                    float cloudMask = smoothstep(0.55, 0.92, cN) * smoothstep(0.05, 0.48, skyY) * smoothstep(0.95, 0.35, skyY);
+                    skyCol = lerp(skyCol, lerp(float3(0.98, 0.74, 0.54), float3(0.52, 0.58, 0.68), skyY), cloudMask * 0.34);
+                }
 
                 float2 sd = (uv - sunPos) * float2(aspect, 1.0);
                 float rSun = length(sd);
                 float ang = atan2(sd.y, sd.x);
 
-                float sunCore = smoothstep(0.044, 0.010, rSun);
+                float sunCore = smoothstep(0.045, 0.010, rSun);
                 float corona = exp(-rSun * 14.0) * 0.85 + exp(-rSun * 4.8) * 0.44 + exp(-rSun * 1.8) * 0.18;
                 float spokeA = pow(0.5 + 0.5 * cos(ang * 10.0 + 0.35 + sin(t * 0.15) * 0.05), 4.0);
                 float spokeB = pow(0.5 + 0.5 * cos(ang * 6.0 - 0.85), 6.0);
                 float sunRays = (spokeA * 0.24 + spokeB * 0.20) * exp(-rSun * 7.5) * smoothstep(0.012, 0.055, rSun);
-                float downFan = smoothstep(-0.15, 0.65, sd.y / max(rSun, 1e-4));
-                float godRays = (0.5 + 0.5 * sin(ang * 12.0 + t * 0.16)) * downFan * exp(-rSun * 2.8) * 0.10;
-
-                float3 sunTint = lerp(float3(1.00, 0.74, 0.36), AccentColor.rgb, 0.16);
-                skyCol += sunTint * (corona + sunRays + godRays) * Intensity;
+                float3 sunTint = lerp(float3(1.00, 0.74, 0.36), AccentColor.rgb, 0.14);
+                skyCol += sunTint * (corona + sunRays) * Intensity;
                 skyCol += float3(1.65, 1.56, 1.38) * sunCore * Intensity;
 
-                float3 col = skyCol;
-
-                if (uv.y >= horizon) {
-                    float depth = max(uv.y - horizon, 0.002);
-                    float z = 0.34 / depth;
-                    float wx = (uv.x - 0.5 + par.x * 1.25) * aspect * z;
-                    float wz = z + t * 1.45;
-
-                    float detailFade = smoothstep(0.006, 0.14, depth);
-                    float2 wp = float2(wx * 0.72, wz * 1.10);
-                    float hC = cloudOceanFbm(wp);
-                    float eps = 0.095;
-                    float hZ = cloudOceanFbm(wp + float2(0.0, eps));
-                    float hX = cloudOceanFbm(wp + float2(eps, 0.0));
-
-                    float ripple = 0.5 + 0.5 * sin(wx * 2.6 + wz * 5.6 - t * 1.6);
-                    float puff = pow(saturate((hC - 0.36) * 1.95), 1.25);
-                    float slopeZ = (hC - hZ) / eps;
-                    float slopeX = (hC - hX) / eps;
-                    float lit = saturate(puff * 0.72 + slopeZ * 0.52 - slopeX * (uv.x - sunPos.x) * 0.38 + 0.06);
-                    lit = pow(lit, 1.38);
-
-                    float3 shadowSea = lerp(float3(0.065, 0.115, 0.145), float3(0.14, 0.21, 0.25), puff);
-                    float3 midCloud = float3(0.58, 0.36, 0.22);
-                    float3 goldCrest = lerp(float3(1.00, 0.68, 0.34), float3(1.00, 0.89, 0.68), smoothstep(0.58, 0.96, lit));
-
-                    float3 seaCol = lerp(shadowSea, midCloud, smoothstep(0.14, 0.52, lit));
-                    seaCol = lerp(seaCol, goldCrest, smoothstep(0.42, 0.90, lit));
-
-                    float sunPath = exp(-pow((uv.x - sunPos.x) * (2.5 + depth * 1.8), 2.0));
-                    float waterSparkle = pow(saturate(lit * 0.78 + ripple * 0.28 * detailFade), 2.8);
-                    seaCol += lerp(float3(1.0, 0.66, 0.30), AccentColor.rgb, 0.12) * sunPath * (0.14 + waterSparkle * 0.32) * Intensity;
-
-                    float horizonHaze = exp(-depth * 11.5);
-                    float3 horizonMist = lerp(float3(0.99, 0.72, 0.38), float3(1.00, 0.86, 0.60), sunPath);
-                    col = lerp(seaCol, horizonMist, horizonHaze);
-                    col = lerp(col, skyCol, exp(-depth * 45.0) * 0.55);
+                // Gliding seabirds in distant golden sky
+                if (uv.y < horizon - 0.03) {
+                    [unroll]
+                    for (int b = 0; b < 3; b++) {
+                        float bx = frac(0.18 + b * 0.27 + t * (0.012 + b * 0.004)) * 1.2 - 0.1;
+                        float by = horizon - 0.14 - b * 0.045 + sin(t * 1.1 + b * 2.1) * 0.012;
+                        float2 bp = (uv - float2(bx, by)) * float2(aspect, 1.0);
+                        float wing = sin(t * 6.5 + b * 1.7) * 0.004;
+                        float bd = min(
+                            sdSeg2(bp, float2(0.0, 0.0), float2(-0.011, -0.004 + wing)),
+                            sdSeg2(bp, float2(0.0, 0.0), float2( 0.011, -0.004 + wing)));
+                        skyCol = lerp(skyCol, float3(0.12, 0.09, 0.10), smoothstep(0.0018, 0.0005, bd));
+                    }
                 }
 
-                // Diagonal lens-flare shaft & bokeh discs aligned with the sun
+                float3 col = skyCol;
+                float shipTravel = t * 2.15;
+
+                // Distant coastal leftPeak & right headland silhouettes on the horizon
+                float mxL = uv.x + par.x * 0.85;
+                float leftPeak = horizon + 0.006 - 0.036 * exp(-pow((mxL - 0.12) / 0.11, 2.0)) - 0.015 * exp(-pow((mxL - 0.24) / 0.06, 2.0));
+                leftPeak -= (smoothValNoise(float2(mxL * 24.0, 3.1)) - 0.5) * 0.008;
+                float rightPeak = horizon + 0.006 - 0.028 * exp(-pow((mxL - 0.89) / 0.10, 2.0));
+                rightPeak -= (smoothValNoise(float2(mxL * 26.0, 8.7)) - 0.5) * 0.006;
+                float farLandY = min(leftPeak, rightPeak);
+                if (uv.y < horizon + 0.005 && uv.y > farLandY) {
+                    col = lerp(col, lerp(float3(0.16, 0.15, 0.19), horizonGold * 0.45, 0.35), smoothstep(farLandY - 0.002, farLandY + 0.003, uv.y) * 0.85);
+                }
+
+                // Ocean sea surface + random coral reefs, islands, and leaping dolphins
+                if (uv.y >= horizon) {
+                    float depth = max(uv.y - horizon, 0.002);
+                    float z = 0.40 / depth;
+                    float wx = (uv.x - 0.5 + par.x * 1.1) * aspect * z;
+                    float wz = z + shipTravel;
+
+                    float2 wp = float2(wx * 0.95, wz * 1.15);
+                    float hC = oceanWaveH(wp, t);
+                    float eps = 0.085;
+                    float hZ = oceanWaveH(wp + float2(0.0, eps), t);
+                    float hX = oceanWaveH(wp + float2(eps, 0.0), t);
+
+                    float3 waveN = normalize(float3((hC - hX) * 1.6, 1.0, (hC - hZ) * 2.2));
+                    float3 viewDir = normalize(float3(-(uv.x - 0.5) * aspect, 0.34 + depth, -1.0));
+                    float fresnel = pow(1.0 - saturate(dot(waveN, float3(0.0, 1.0, 0.0))), 2.2);
+
+                    float3 deepWater = float3(0.025, 0.105, 0.175);
+                    float3 midWater = float3(0.055, 0.245, 0.345);
+                    float3 seaCol = lerp(deepWater, midWater, saturate(hC + 0.45));
+                    seaCol = lerp(seaCol, lerp(horizonGold, upperSlate, 0.35) * 0.55, fresnel * 0.55);
+
+                    // Random passing ocean encounters along left & right voyage lanes
+                    float cellLen = 11.5;
+                    float slot = floor(wz / cellLen);
+                    float localZ = (wz - slot * cellLen) / cellLen;
+
+                    [unroll]
+                    for (int side = -1; side <= 1; side += 2) {
+                        float fs = (float)side;
+                        float rKind = hash21(float2(slot * 1.7, fs * 13.3 + 5.1));
+                        float rLat = hash21(float2(slot * 3.1, fs * 7.9 + 2.4));
+                        float laneX = fs * (1.85 + rLat * 2.45);
+                        float laneZ = 0.50;
+                        float2 rel = float2(wx - laneX, (localZ - laneZ) * cellLen * 0.45);
+                        float dEnc = length(rel);
+
+                        if (rKind < 0.34) {
+                            // Submerged coral reef patch with turquoise lagoon & colorful coral blooms
+                            float reefNoise = cloudOceanFbm(float2(wx * 1.7 + slot, wz * 1.7));
+                            float reefRad = 1.45 + 0.65 * reefNoise;
+                            float shallow = smoothstep(reefRad, reefRad * 0.28, dEnc) * smoothstep(0.04, 0.24, depth);
+                            if (shallow > 0.01) {
+                                float3 lagoonCol = lerp(float3(0.05, 0.52, 0.58), float3(0.16, 0.80, 0.76), shallow);
+                                float coralSpots = smoothstep(0.56, 0.82, smoothValNoise(float2(wx * 4.5 + slot, wz * 4.5)));
+                                float3 coralHue = lerp(float3(0.96, 0.42, 0.48), float3(0.98, 0.68, 0.28), hash21(float2(floor(wx * 3.0), floor(wz * 3.0))));
+                                float caustic = pow(0.5 + 0.5 * sin(wx * 7.0 + wz * 6.0 - t * 3.5), 3.0) * 0.22;
+                                seaCol = lerp(seaCol, lagoonCol + coralHue * coralSpots * 0.55 + caustic, shallow * 0.78);
+                            }
+                        } else if (rKind < 0.66) {
+                            // Tropical island mound + sandy shoreline + palm tree silhouettes
+                            float islR = 1.25 + rLat * 0.55;
+                            float shoal = smoothstep(islR + 0.9, islR, dEnc);
+                            seaCol = lerp(seaCol, float3(0.12, 0.64, 0.62), shoal * 0.48);
+
+                            float mound = smoothstep(islR, islR * 0.15, dEnc);
+                            if (mound > 0.01) {
+                                float beachRim = smoothstep(0.01, 0.22, mound) * (1.0 - smoothstep(0.22, 0.45, mound));
+                                float3 islCol = lerp(float3(0.84, 0.68, 0.44), float3(0.04, 0.10, 0.07), smoothstep(0.16, 0.42, mound));
+                                islCol += float3(0.55, 0.34, 0.14) * beachRim * 0.55;
+                                seaCol = lerp(seaCol, islCol, smoothstep(0.01, 0.16, mound));
+                            }
+
+                            // Two curved palm silhouettes perched on the island crest
+                            float2 islScreen = float2(0.5 + (laneX / max(z * aspect, 0.1)) - par.x * 1.1, horizon + 0.40 / max(slot * cellLen + laneZ * cellLen - shipTravel, 0.5));
+                            float palmScale = clamp(0.14 / max(z, 0.4), 0.012, 0.055);
+                            if (localZ > 0.36 && localZ < 0.64 && abs(wx - laneX) < 1.1) {
+                                float2 pp = (uv - islScreen) * float2(aspect, 1.0);
+                                float trunk = sdSeg2(pp, float2(0.0, 0.0), float2(palmScale * 0.25, -palmScale));
+                                float frond1 = sdSeg2(pp, float2(palmScale * 0.25, -palmScale), float2(-palmScale * 0.45, -palmScale * 0.85));
+                                float frond2 = sdSeg2(pp, float2(palmScale * 0.25, -palmScale), float2( palmScale * 0.85, -palmScale * 0.82));
+                                float frond3 = sdSeg2(pp, float2(palmScale * 0.25, -palmScale), float2( palmScale * 0.22, -palmScale * 1.28));
+                                float pMask = smoothstep(palmScale * 0.14, palmScale * 0.04, min(min(trunk, frond1), min(frond2, frond3)));
+                                seaCol = lerp(seaCol, float3(0.03, 0.05, 0.04), pMask * 0.92);
+                            }
+                        } else {
+                            // Leaping dolphin splash rings & glistening dorsal arcs
+                            float splash = exp(-abs(dEnc - frac(t * 0.85 + rLat) * 0.95) * 14.0) * (1.0 - frac(t * 0.85 + rLat));
+                            seaCol += float3(0.88, 0.95, 1.0) * splash * 0.55;
+                        }
+                    }
+
+                    // Golden sun reflection column & wave glints on the ocean
+                    float sunAxisX = (uv.x - sunPos.x) * aspect;
+                    float sunSpread = 0.045 + depth * 0.22;
+                    float sunPath = exp(-pow(sunAxisX / sunSpread, 2.0));
+                    float glint = pow(saturate(dot(reflect(-viewDir, waveN), normalize(float3(sunPos.x - 0.5, 0.22, 1.0)))), 18.0);
+                    float crestFoam = smoothstep(0.30, 0.56, hC) * smoothstep(0.02, 0.24, depth);
+
+                    seaCol += lerp(float3(1.0, 0.72, 0.34), AccentColor.rgb, 0.10) * (sunPath * 0.42 + glint * (0.45 + sunPath * 1.25)) * Intensity;
+                    seaCol += float3(0.78, 0.88, 0.95) * crestFoam * 0.16;
+
+                    // Bow spray V-foam parting outward from the ship's bow nose
+                    float bowTipY = 0.715 + sin(t * 1.85) * 0.008;
+                    if (uv.y > bowTipY - 0.02) {
+                        float dyBow = max(0.0, uv.y - bowTipY);
+                        float dxBow = abs(uv.x - 0.5) * aspect;
+                        float hullHalf = 0.02 + dyBow * 0.88;
+                        float sprayDist = abs(dxBow - hullHalf);
+                        float sprayFoam = exp(-sprayDist * 65.0) * (0.55 + 0.45 * smoothValNoise(float2(dxBow * 28.0, wz * 3.5)));
+                        seaCol = lerp(seaCol, float3(0.92, 0.96, 0.98), saturate(sprayFoam) * 0.78);
+                    }
+
+                    float horizonHaze = exp(-depth * 14.0);
+                    float3 horizonMist = lerp(float3(0.99, 0.72, 0.38), float3(1.00, 0.86, 0.60), sunPath);
+                    col = lerp(seaCol, horizonMist, horizonHaze);
+                    col = lerp(col, skyCol, exp(-depth * 48.0) * 0.55);
+
+                    // Screen-space leaping dolphins arcing above the waves in mid-distance
+                    [unroll]
+                    for (int dIdx = 0; dIdx < 2; dIdx++) {
+                        float cycle = frac(t * 0.24 + dIdx * 0.47);
+                        if (cycle < 0.62) {
+                            float jumpP = cycle / 0.62;
+                            float sideS = (dIdx == 0) ? -1.0 : 1.0;
+                            float baseDx = sideS * (0.14 + 0.09 * dIdx) - jumpP * sideS * 0.08;
+                            float baseDy = horizon + 0.14 + dIdx * 0.045;
+                            float arcY = sin(jumpP * 3.14159) * 0.068;
+                            float2 dpPos = float2(0.5 + baseDx - par.x * 0.6, baseDy - arcY);
+                            float2 dp = (uv - dpPos) * float2(aspect, 1.0);
+                            float pitchAng = (0.5 - jumpP) * 1.45 * sideS;
+                            float cd = cos(pitchAng), sdA = sin(pitchAng);
+                            dp = float2(dp.x * cd - dp.y * sdA, dp.x * sdA + dp.y * cd);
+                            float body = length(float2(dp.x * 0.42, dp.y * 1.65 - abs(dp.x) * 0.22)) - 0.013;
+                            float fin = sdSeg2(dp, float2(0.0, -0.005), float2(-0.006 * sideS, -0.022)) - 0.0025;
+                            float dDolphin = min(body, fin);
+                            if (dDolphin < 0.004) {
+                                float dolMask = smoothstep(0.003, 0.0005, dDolphin);
+                                float dolRim = exp(-abs(dDolphin) * 280.0);
+                                float3 dolCol = float3(0.09, 0.15, 0.22) + float3(0.85, 0.62, 0.36) * dolRim;
+                                col = lerp(col, dolCol, dolMask);
+                            }
+                        }
+                    }
+                }
+
+                // First-person ship bow foredeck + stainless steel pulpit & handrails (bottom foreground)
+                float shipBob = sin(t * 1.85) * 0.009;
+                float shipRoll = cos(t * 1.35) * 0.028;
+                float2 bp = float2((uv.x - 0.5) * aspect, uv.y - (0.725 + shipBob));
+                float cr = cos(shipRoll), sr = sin(shipRoll);
+                bp = float2(bp.x * cr - bp.y * sr, bp.x * sr + bp.y * cr);
+
+                if (bp.y > -0.075) {
+                    // Pointed foredeck silhouette expanding smoothly from bow tip (0, 0) down to bottom corners
+                    float bowHalf = max(0.0, bp.y * 0.94 + 0.018 * sqrt(max(0.0, bp.y + 0.005)));
+                    float inHull = smoothstep(bowHalf + 0.005, bowHalf - 0.005, abs(bp.x)) * step(0.0, bp.y);
+                    if (inHull > 0.01) {
+                        float edgeBand = smoothstep(bowHalf - 0.036, bowHalf - 0.005, abs(bp.x));
+                        float plankLine = smoothstep(0.04, 0.0, abs(frac(bp.x * 26.0) - 0.5));
+                        float3 teakDeck = lerp(float3(0.11, 0.08, 0.06), float3(0.18, 0.13, 0.09), 1.0 - plankLine * 0.4);
+                        teakDeck += float3(0.42, 0.24, 0.10) * exp(-bp.y * 7.0) * 0.45;
+                        float3 gunwale = lerp(float3(0.58, 0.62, 0.68), float3(0.95, 0.78, 0.56), exp(-bp.y * 5.0) * 0.55);
+                        float3 deckCol = lerp(teakDeck, gunwale, edgeBand);
+                        col = lerp(col, deckCol, inHull);
+                    }
+
+                    // Bow pulpit & twin stainless steel safety railings on port and starboard
+                    float railD = 10.0;
+                    float2 tipTop = float2(0.0, -0.056);
+                    float2 midL = float2(-0.145, 0.055), midR = float2(0.145, 0.055);
+                    float2 aftL = float2(-0.34, 0.24), aftR = float2(0.34, 0.24);
+                    railD = min(railD, sdSeg2(bp, tipTop, midL));
+                    railD = min(railD, sdSeg2(bp, tipTop, midR));
+                    railD = min(railD, sdSeg2(bp, midL, aftL));
+                    railD = min(railD, sdSeg2(bp, midR, aftR));
+                    // Lower rail & stanchion posts
+                    railD = min(railD, sdSeg2(bp, float2(0.0, -0.025), midL + float2(0.0, 0.032)));
+                    railD = min(railD, sdSeg2(bp, float2(0.0, -0.025), midR + float2(0.0, 0.032)));
+                    railD = min(railD, sdSeg2(bp, midL + float2(0.0, 0.032), aftL + float2(0.0, 0.038)));
+                    railD = min(railD, sdSeg2(bp, midR + float2(0.0, 0.032), aftR + float2(0.0, 0.038)));
+                    railD = min(railD, sdSeg2(bp, float2(0.0, 0.005), tipTop));
+                    railD = min(railD, sdSeg2(bp, midL, float2(-0.140, 0.125)));
+                    railD = min(railD, sdSeg2(bp, midR, float2( 0.140, 0.125)));
+                    railD = min(railD, sdSeg2(bp, aftL, float2(-0.295, 0.305)));
+                    railD = min(railD, sdSeg2(bp, aftR, float2( 0.295, 0.305)));
+
+                    float railMask = smoothstep(0.0055, 0.0018, railD);
+                    float3 railCol = lerp(float3(0.45, 0.50, 0.56), float3(1.0, 0.84, 0.58), 0.45);
+                    col = lerp(col, railCol, railMask);
+                }
+
+                // Subtle diagonal sun lens-flare & bokeh discs
                 float2 flareAxis = float2(0.055 * aspect, 0.62);
-                float flareLen = length(flareAxis);
-                float2 flareDir = flareAxis / flareLen;
+                float2 flareDir = normalize(flareAxis);
                 float along = dot(sd, flareDir);
                 float perp = length(sd - flareDir * along);
                 float shaft = exp(-perp * 38.0) * smoothstep(0.02, 0.18, along) * smoothstep(0.85, 0.08, along);
-                col += float3(1.0, 0.52, 0.22) * shaft * 0.24 * Intensity;
-
-                float2 b1 = sunPos + float2(0.032, 0.36);
-                float2 b2 = sunPos + float2(0.044, 0.48);
-                float2 b3 = sunPos + float2(0.056, 0.62);
-                float dB1 = length((uv - b1) * float2(aspect, 1.0));
-                float dB2 = length((uv - b2) * float2(aspect, 1.0));
-                float dB3 = length((uv - b3) * float2(aspect, 1.0));
-                float bokeh = smoothstep(0.015, 0.004, dB1) * 0.52
-                            + (smoothstep(0.030, 0.012, dB2) * 0.34 + exp(-abs(dB2 - 0.025) * 180.0) * 0.18)
-                            + smoothstep(0.045, 0.014, dB3) * 0.18;
-                col += lerp(float3(1.0, 0.58, 0.24), AccentColor.rgb, 0.18) * bokeh * Intensity;
-
-                // Dark layered foreground mountain ridges with golden valley mist & cursor parallax
-                float mxL = uv.x + par.x * 2.2;
-                float leftPeak = 1.04
-                    - 0.30 * exp(-pow((mxL - 0.14) / 0.17, 2.0))
-                    - 0.14 * exp(-pow((mxL + 0.02) / 0.14, 2.0))
-                    - 0.09 * exp(-pow((mxL - 0.30) / 0.10, 2.0));
-                leftPeak -= (smoothValNoise(float2(mxL * 14.0, 2.3)) - 0.5) * 0.045;
-                leftPeak -= (smoothValNoise(float2(mxL * 38.0, 7.1)) - 0.5) * 0.016;
-                leftPeak += par.y * 1.1;
-
-                float mxR = uv.x + par.x * 2.0;
-                float rightPeak = 1.06
-                    - 0.22 * exp(-pow((mxR - 0.84) / 0.13, 2.0))
-                    - 0.12 * exp(-pow((mxR - 0.98) / 0.12, 2.0));
-                rightPeak -= (smoothValNoise(float2(mxR * 16.0, 11.4)) - 0.5) * 0.036;
-                rightPeak -= (smoothValNoise(float2(mxR * 42.0, 4.9)) - 0.5) * 0.014;
-                rightPeak += par.y * 1.1;
-
-                float ridgeY = min(leftPeak, rightPeak);
-                float mistBand = exp(-abs(uv.y - (ridgeY + 0.02)) * 22.0) * smoothstep(0.55, 0.92, uv.y);
-                col += float3(0.96, 0.64, 0.34) * mistBand * 0.24 * Intensity;
-
-                float mtnMask = smoothstep(ridgeY - 0.003, ridgeY + 0.004, uv.y);
-                float rimEdge = exp(-abs(uv.y - ridgeY) * 180.0) * smoothstep(0.60, 0.98, uv.y);
-                float3 mtnCol = float3(0.024, 0.024, 0.028) + float3(0.18, 0.10, 0.05) * rimEdge;
-                col = lerp(col, mtnCol, mtnMask);
+                col += float3(1.0, 0.52, 0.22) * shaft * 0.20 * Intensity;
 
                 if (CursorReactive > 0.5 && ClickAge < 2.2) {
                     float dClick = length((uv - Mouse.zw) * float2(aspect, 1.0));
@@ -897,336 +1101,6 @@ internal sealed class ShaderEffectPresenter : IDisposable
             }
             """,
 
-        ["infinity_runner"] = CommonHeader + """
-            float4 main(PSIn input) : SV_TARGET {
-                float aspect = Resolution.x / max(Resolution.y, 1.0);
-                float2 uv = input.uv;
-
-                float playerX = CustomParams.x;
-                float chunkProgress = CustomParams.y;
-                float curSpeed = max(CustomParams.z, 0.5);
-                float boostFlash = saturate(CustomParams.w);
-                float tilt = ExtraParams.x;
-                int diff = clamp((int)ExtraParams.y, 0, 2);
-                float hitFlash = saturate(ExtraParams.z);
-
-                float2 p = (uv - 0.5) * float2(aspect, 1.0);
-                float c = cos(tilt), s = sin(tilt);
-                p = float2(p.x * c - p.y * s, p.x * s + p.y * c);
-
-                float horizon = -0.14;
-                float3 neonGreen = lerp((diff == 2) ? float3(0.20, 0.98, 0.50) : float3(0.10, 0.94, 0.36), float3(0.12, 0.92, 1.0), boostFlash * 0.55);
-                float3 boostCyan = float3(0.08, 0.90, 1.00);
-                float3 gemBlue = float3(0.20, 0.68, 1.00);
-                float3 hazardRed = float3(0.98, 0.20, 0.26);
-
-                float skyFade = saturate((horizon - p.y) / 0.55);
-                float3 col = lerp(float3(0.11, 0.13, 0.12), float3(0.02, 0.03, 0.025), skyFade);
-
-                if (p.y <= horizon) {
-                    float bx = floor((p.x + playerX * 0.14) * 11.0);
-                    float bh = 0.08 + hash21(float2(bx, 11.0)) * 0.28;
-                    float hDist = horizon - p.y;
-                    if (hDist < bh) {
-                        float2 bg = abs(frac(float2((p.x + playerX * 0.14) * 11.0, hDist * 18.0)) - 0.5);
-                        float bLine = 1.0 - smoothstep(0.0, 0.075, min(bg.x, bg.y));
-                        col = lerp(col, float3(0.02, 0.04, 0.025), 0.72);
-                        col += neonGreen * bLine * 0.42 * Intensity;
-                    }
-                } else {
-                    float depth = max(p.y - horizon, 0.008);
-                    float z = 0.28 / depth;
-                    float x = (p.x + playerX * 0.28) * z;
-                    float fade = smoothstep(0.0, 0.18, depth);
-
-                    float chunkFrac = frac(chunkProgress);
-                    float worldZ = z + chunkFrac * 6.0;
-                    int slot = clamp((int)floor(worldZ / 6.0), 0, 7);
-                    float localZ = frac(worldZ / 6.0);
-                    float4 seg = DragonJoints[slot];
-                    int zoneType = clamp((int)round(seg.x), 0, 9);
-                    float zOff = seg.y;
-                    float zSeed = seg.z;
-                    float zGem = seg.w;
-
-                    float halfW = (diff == 0) ? 1.75 : (diff == 2 ? 1.38 : 1.55);
-                    float trackMin = -halfW;
-                    float trackMax = halfW;
-                    bool onTrack = (x >= trackMin && x <= trackMax);
-
-                    if (zoneType == 0) {
-                        onTrack = abs(abs(x) - 0.88) < 0.52;
-                    } else if (zoneType == 5) {
-                        float cBeam = zOff * 0.45;
-                        onTrack = abs(x - cBeam) < 0.56;
-                        trackMin = cBeam - 0.56;
-                        trackMax = cBeam + 0.56;
-                    } else if (zoneType == 7) {
-                        if (localZ > 0.46 && localZ < 0.58)
-                            onTrack = false;
-                    } else if (zoneType == 9) {
-                        float sCenter = sin(localZ * 6.28318) * 0.55 * sign(zOff);
-                        onTrack = abs(x - sCenter) < 0.92;
-                        trackMin = sCenter - 0.92;
-                        trackMax = sCenter + 0.92;
-                    }
-
-                    if (onTrack) {
-                        float2 g = abs(frac(float2(x * 1.25, worldZ * 0.65)) - 0.5);
-                        float gridLine = 1.0 - smoothstep(0.0, 0.055, min(g.x, g.y));
-                        float edgeDist = min(abs(x - trackMin), abs(x - trackMax));
-                        if (zoneType == 0)
-                            edgeDist = abs(abs(abs(x) - 0.88) - 0.52);
-                        float edgeLine = smoothstep(0.08, 0.0, edgeDist);
-
-                        col = float3(0.015, 0.032, 0.020);
-                        col += neonGreen * (gridLine * 0.72 + edgeLine * 1.15) * fade * Intensity;
-
-                        if (zoneType == 1) {
-                            float rib = 1.0 - smoothstep(0.0, 0.09, abs(frac(localZ * 4.0) - 0.5));
-                            float archSide = smoothstep(0.75, 1.55, abs(x));
-                            col += neonGreen * rib * (0.25 + archSide * 0.65) * fade * Intensity;
-                        }
-
-                        if (zoneType == 2 || (zoneType == 7 && localZ > 0.16 && localZ < 0.42)) {
-                            float chev = abs(frac(localZ * 3.5 - abs(x) * 0.6 - Time * 2.2) - 0.5);
-                            if (abs(x - zOff * 0.35) < 0.55 && localZ > 0.18 && localZ < 0.78) {
-                                float pad = 1.0 - smoothstep(0.0, 0.16, chev);
-                                col += boostCyan * pad * 0.95 * fade * Intensity;
-                            }
-                        }
-
-                        if (zoneType == 3 && localZ > 0.44 && localZ < 0.54) {
-                            bool blocked = (zOff >= 0.0) ? (x > -0.05) : (x < 0.05);
-                            if (blocked)
-                                col += hazardRed * 1.10 * fade * Intensity;
-                        }
-
-                        if (zoneType == 4) {
-                            for (int b = 0; b < 3; b++) {
-                                float bz = 0.22 + b * 0.28;
-                                float bx = (b == 1 ? -0.52 : 0.52) * sign(zOff);
-                                if (abs(localZ - bz) < 0.055 && abs(x - bx) < 0.32)
-                                    col += hazardRed * 1.05 * fade * Intensity;
-                            }
-                        }
-
-                        if (zoneType == 6 && localZ > 0.36 && localZ < 0.60 && abs(x) > 0.62) {
-                            col += hazardRed * 0.95 * fade * Intensity;
-                        }
-
-                        if (zoneType == 8 && localZ > 0.44 && localZ < 0.54) {
-                            float barX = sin(Time * (2.2 + diff * 0.85) + zSeed * 6.283) * 0.82;
-                            if (abs(x - barX) < 0.44)
-                                col += float3(1.0, 0.36, 0.14) * 1.15 * fade * Intensity;
-                        }
-
-                        if (zGem > 0.5 && (zoneType == 0 || zoneType == 1 || zoneType == 6 || zoneType == 9)) {
-                            float gx = (zoneType == 9) ? sin(localZ * 6.28318) * 0.55 * sign(zOff) : (zoneType == 0 ? 0.88 * sign(zOff) : 0.0);
-                            float gRep = frac(localZ * 5.0) - 0.5;
-                            float gd = abs(x - gx) * 1.4 + abs(gRep) * 0.8;
-                            if (gd < 0.22)
-                                col += gemBlue * smoothstep(0.22, 0.04, gd) * 1.1 * fade * Intensity;
-                        }
-                    } else {
-                        float side = abs(x) - halfW;
-                        if (side > 0.45) {
-                            float towerId = floor(worldZ * 0.24) + sign(x) * 19.0;
-                            float th = 0.22 + hash21(float2(towerId, floor(side * 0.5))) * 0.65;
-                            float2 tg = abs(frac(float2(side * 1.25, worldZ * 0.55)) - 0.5);
-                            float tLine = 1.0 - smoothstep(0.0, 0.065, min(tg.x, tg.y));
-                            col += neonGreen * tLine * fade * 0.36 * th * Intensity;
-                        }
-                    }
-                }
-
-                float speedFactor = saturate((curSpeed - 1.15) * 0.38 + boostFlash * 0.70);
-                if (speedFactor > 0.02) {
-                    float ang = atan2(p.y, p.x);
-                    float rDist = length(p);
-                    float streak = pow(0.5 + 0.5 * sin(ang * 48.0 + floor(Time * 22.0) * 1.7), 26.0);
-                    float edgeMask = smoothstep(0.52, 0.90, rDist);
-                    col += lerp(neonGreen, boostCyan, 0.55) * streak * edgeMask * speedFactor * 0.42 * Intensity;
-                }
-
-                float2 ballCenter = float2(playerX * 0.025, 0.23);
-                float2 bp = p - ballCenter;
-                float r = 0.088;
-                float dBall = length(bp);
-                if (dBall < r) {
-                    float nz = sqrt(max(0.0, r * r - dBall * dBall)) / r;
-                    float3 nrm = float3(bp / r, nz);
-                    float lat = abs(frac((nrm.y + chunkProgress * 2.2) * 3.0) - 0.5);
-                    float lon = abs(frac((atan2(nrm.x, nrm.z) + playerX * 0.45) * 1.273) - 0.5);
-                    float wire = 1.0 - smoothstep(0.0, 0.095, min(lat, lon));
-                    float rim = smoothstep(r, r - 0.015, dBall);
-                    col = lerp(col, float3(0.015, 0.025, 0.02), rim * 0.94);
-                    float3 ballCol = lerp(neonGreen, hazardRed, hitFlash * 0.75);
-                    col += ballCol * wire * 1.25 * Intensity;
-                }
-                col += lerp(neonGreen, hazardRed, hitFlash * 0.75) * exp(-abs(dBall - r) * 52.0) * (0.55 + boostFlash * 0.45) * Intensity;
-
-                return float4(saturate(col), 1.0);
-            }
-            """,
-
-        ["retro_arcade"] = CommonHeader + """
-            float sampleSprite8x8(int rows[8], float2 localUv) {
-                if (localUv.x < 0.0 || localUv.x >= 1.0 || localUv.y < 0.0 || localUv.y >= 1.0)
-                    return 0.0;
-                int px = clamp((int)(localUv.x * 8.0), 0, 7);
-                int py = clamp((int)(localUv.y * 8.0), 0, 7);
-                return ((rows[py] >> (7 - px)) & 1) != 0 ? 1.0 : 0.0;
-            }
-
-            float sampleDigit3x5(int d, float2 localUv) {
-                if (localUv.x < 0.0 || localUv.x >= 1.0 || localUv.y < 0.0 || localUv.y >= 1.0)
-                    return 0.0;
-                int font[10] = {
-                    31599, 9362, 29671, 29391, 23497, 31183, 31215, 29257, 31727, 31695
-                };
-                int px = clamp((int)(localUv.x * 3.0), 0, 2);
-                int py = clamp((int)(localUv.y * 5.0), 0, 4);
-                int bit = (4 - py) * 3 + (2 - px);
-                return ((font[clamp(d, 0, 9)] >> bit) & 1) != 0 ? 1.0 : 0.0;
-            }
-
-            float4 main(PSIn input) : SV_TARGET {
-                float2 uv = input.uv;
-                float t = Time * Speed;
-
-                // Crisp retro pixel starfield scrolling downward (+y in top-down UVs)
-                float3 col = float3(0.0, 0.0, 0.0);
-                float2 starGrid = float2(140.0, 90.0);
-                float2 starUv = float2(uv.x, frac(uv.y - t * 0.06));
-                float2 sid = floor(starUv * starGrid);
-                float2 sgv = frac(starUv * starGrid);
-                float sr = hash21(sid);
-                if (sr > 0.965 && sgv.x < 0.55 && sgv.y < 0.55) {
-                    float twinkle = 0.55 + 0.45 * sin(t * 5.0 + sr * 60.0);
-                    float3 sc = (sr > 0.992) ? float3(1.0, 0.25, 0.25)
-                              : (sr > 0.985) ? float3(0.25, 0.95, 1.0)
-                              : (sr > 0.978) ? float3(1.0, 0.92, 0.25)
-                              : float3(0.65, 0.78, 1.0);
-                    col += sc * twinkle * Intensity;
-                }
-
-                // HUD: 1UP + live score at top-left (y=0.05), HIGH SCORE 20000 at top-center
-                int score = max(0, (int)CustomParams.y);
-                int sDigits[6] = {
-                    (score / 100000) % 10, (score / 10000) % 10, (score / 1000) % 10,
-                    (score / 100) % 10, (score / 10) % 10, score % 10
-                };
-                for (int sd = 0; sd < 6; sd++) {
-                    float2 duv = (uv - float2(0.065 + sd * 0.012, 0.055)) / float2(0.009, 0.022);
-                    col += float3(1.0, 1.0, 1.0) * sampleDigit3x5(sDigits[sd], duv);
-                }
-                int hiDigits[5] = { 2, 0, 0, 0, 0 };
-                for (int hd = 0; hd < 5; hd++) {
-                    float2 huv = (uv - float2(0.46 + hd * 0.012, 0.055)) / float2(0.009, 0.022);
-                    col += float3(1.0, 0.25, 0.25) * sampleDigit3x5(hiDigits[hd], huv);
-                }
-
-                // Level & Difficulty indicator (top-right: E/N/H + LVL XX)
-                int level = max(1, (int)ExtraParams.x);
-                int diff = clamp((int)ExtraParams.y, 0, 2);
-                int lvTens = (level / 10) % 10;
-                int lvOnes = level % 10;
-                float3 diffCol = (diff == 0) ? float3(0.22, 0.92, 0.55) : (diff == 2 ? float3(0.98, 0.25, 0.35) : float3(0.35, 0.78, 1.0));
-                int diffGlyph = (diff == 0) ? 0 : (diff == 2 ? 2 : 1);
-                float2 duvBadge = (uv - float2(0.86, 0.055)) / float2(0.009, 0.022);
-                if (duvBadge.x >= 0.0 && duvBadge.x <= 1.0 && duvBadge.y >= 0.0 && duvBadge.y <= 1.0) {
-                    int px = clamp((int)(duvBadge.x * 3.0), 0, 2);
-                    int py = clamp((int)(duvBadge.y * 5.0), 0, 4);
-                    int glyphBits[3] = { 31207, 24429, 23533 };
-                    int bit = (4 - py) * 3 + (2 - px);
-                    if (((glyphBits[diffGlyph] >> bit) & 1) != 0)
-                        col += diffCol;
-                }
-                col += float3(0.98, 0.80, 0.08) * sampleDigit3x5(lvTens, (uv - float2(0.88, 0.055)) / float2(0.009, 0.022));
-                col += float3(0.98, 0.80, 0.08) * sampleDigit3x5(lvOnes, (uv - float2(0.892, 0.055)) / float2(0.009, 0.022));
-
-                // Alien sprites in upper formation (level-based patterns + CPU-synced sway)
-                int bossRows[8] = { 24, 60, 126, 219, 255, 90, 165, 66 };
-                int butterflyRows[8] = { 36, 126, 219, 255, 255, 126, 36, 66 };
-                int beeRows[8] = { 24, 60, 126, 255, 219, 126, 36, 66 };
-                int shipRows[8] = { 24, 24, 60, 60, 126, 255, 219, 129 };
-
-                int aliveMask = (int)CustomParams.z;
-                int pattern = (level - 1) % 4;
-                float sway = frac(ExtraParams.x) - 0.5;
-
-                for (int i = 0; i < 22; i++) {
-                    if (((aliveMask >> i) & 1) == 0) continue;
-
-                    float2 pos;
-                    float3 alienCol;
-                    int sprite[8];
-                    if (i < 4) {
-                        float yOff = (pattern == 2) ? 0.16 + abs((float)i - 1.5) * 0.02 : 0.18;
-                        pos = float2(0.41 + i * 0.06 + sway, yOff);
-                        alienCol = float3(0.22, 0.88, 0.55);
-                        sprite = bossRows;
-                    } else if (i < 12) {
-                        int c = i - 4;
-                        float yOff = (pattern == 1) ? 0.23 + abs((float)c - 3.5) * 0.016
-                                   : (pattern == 2) ? 0.28 - abs((float)c - 3.5) * 0.012
-                                   : 0.26;
-                        pos = float2(0.31 + c * 0.054 + sway, yOff);
-                        alienCol = float3(0.96, 0.22, 0.30);
-                        sprite = butterflyRows;
-                    } else {
-                        int b = i - 12;
-                        float yOff = (pattern == 3) ? 0.32 + ((b % 2) * 0.03) : 0.34;
-                        pos = float2(0.26 + b * 0.053 + sway, yOff);
-                        alienCol = float3(0.24, 0.56, 1.0);
-                        sprite = beeRows;
-                    }
-
-                    float2 suv = (uv - (pos - float2(0.016, 0.024))) / float2(0.032, 0.048);
-                    float m = sampleSprite8x8(sprite, suv);
-                    if (m > 0.5) {
-                        float3 accent = (i < 4) ? float3(1.0, 0.85, 0.15) : float3(0.96, 0.96, 1.0);
-                        col = lerp(alienCol, accent, step(0.55, suv.y) * 0.45) * Intensity;
-                    }
-                }
-
-                // Laser bolt
-                if (CustomParams.w >= 0.0) {
-                    float bx = floor(CustomParams.w) / 1000.0;
-                    float by = frac(CustomParams.w);
-                    float2 bdiff = abs(uv - float2(bx, by));
-                    if (bdiff.x < 0.0025 && bdiff.y < 0.014)
-                        col = float3(1.0, 0.30, 0.25) * 1.2;
-                }
-
-                // Enemy laser bolt (Normal / Hard)
-                if (ExtraParams.z >= 0.0) {
-                    float ex = floor(ExtraParams.z) / 1000.0;
-                    float ey = frac(ExtraParams.z);
-                    float2 ediff = abs(uv - float2(ex, ey));
-                    if (ediff.x < 0.0032 && ediff.y < 0.015)
-                        col = float3(1.0, 0.65, 0.12) * 1.3;
-                }
-
-                // Player starfighter at bottom (y=0.84) + shield flash + reserve ships
-                float playerX = CustomParams.x;
-                float2 puv = (uv - float2(playerX - 0.018, 0.84)) / float2(0.036, 0.055);
-                if (sampleSprite8x8(shipRows, puv) > 0.5) {
-                    float3 shipCol = (abs(puv.x - 0.5) < 0.15) ? float3(0.96, 0.98, 1.0) : float3(0.95, 0.22, 0.26);
-                    col = lerp(shipCol, float3(1.0, 0.85, 0.25), saturate(ExtraParams.w));
-                }
-
-                for (int r = 0; r < 2; r++) {
-                    float2 ruv = (uv - float2(0.035 + r * 0.032, 0.92)) / float2(0.024, 0.036);
-                    if (sampleSprite8x8(shipRows, ruv) > 0.5)
-                        col = float3(0.95, 0.95, 0.98);
-                }
-
-                return float4(saturate(col), 1.0);
-            }
-            """,
-
         ["white_dragon"] = CommonHeader + """
             float distSeg(float2 p, float2 a, float2 b, out float tSeg) {
                 float2 pa = p - a, ba = b - a;
@@ -1234,26 +1108,135 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 return length(pa - ba * tSeg);
             }
 
-            float sampleWingFan(float2 p, float2 root, float2 dir, float2 perp, int count, float scale) {
+            float distCurve2(float2 p, float2 a, float2 ctrl, float2 b, out float tOut) {
+                float2 mid = 0.25 * a + 0.5 * ctrl + 0.25 * b;
+                float t0, t1;
+                float d0 = distSeg(p, a, mid, t0);
+                float d1 = distSeg(p, mid, b, t1);
+                if (d0 <= d1) {
+                    tOut = t0 * 0.5;
+                    return d0;
+                }
+                tOut = 0.5 + t1 * 0.5;
+                return d1;
+            }
+
+            float distCurve3(float2 p, float2 a, float2 ctrl, float2 b, out float tOut) {
+                float2 p0 = a;
                 float dMin = 10.0;
+                tOut = 0.0;
+                [unroll]
+                for (int k = 1; k <= 3; k++) {
+                    float t = (float)k / 3.0;
+                    float u = 1.0 - t;
+                    float2 p1 = u * u * a + 2.0 * u * t * ctrl + t * t * b;
+                    float tSeg;
+                    float d = distSeg(p, p0, p1, tSeg);
+                    if (d < dMin) {
+                        dMin = d;
+                        tOut = lerp((float)(k - 1) / 3.0, t, tSeg);
+                    }
+                    p0 = p1;
+                }
+                return dMin;
+            }
+
+            void sampleWingFan(float2 p, float2 root, float2 dir, float2 perp, float flap, float scale, float timeVal, out float outBone, out float outMembrane, out float outEdgeGlow, out float outAura) {
+                outBone = 10.0;
+                outMembrane = 0.0;
+                outEdgeGlow = 0.0;
+                outAura = 0.0;
+
+                float sweep = 0.80 + 0.20 * sin(flap);
+                float lift = 0.18 * cos(flap);
+                float wingSpan = 0.168 * scale * sweep;
+                float rootX = 0.010 * scale;
+                float2 rel = p - root;
+                float sideDot = dot(rel, perp);
+                float y = dot(rel, -dir);
+
                 [unroll]
                 for (int side = -1; side <= 1; side += 2) {
                     float fs = (float)side;
-                    for (int r = 0; r < 7; r++) {
-                        if (r >= count) break;
-                        float fr = (float)r / max((float)(count - 1), 1.0);
-                        float len = lerp(0.165, 0.058, fr) * scale;
-                        float2 lead = perp * fs * lerp(0.55, 1.0, fr) + dir * lerp(0.55, -0.35, fr);
-                        float2 tail = perp * fs * lerp(0.65, 0.30, fr) - dir * lerp(0.75, 1.10, fr);
-                        float2 p0 = root;
-                        float2 p1 = root + normalize(lerp(lead, tail, 0.15)) * (len * 0.36);
-                        float2 p2 = root + normalize(lerp(lead, tail, 0.52)) * (len * 0.72);
-                        float2 p3 = root + normalize(tail) * len;
-                        float t1, t2, t3;
-                        dMin = min(dMin, distSeg(p, p0, p1, t1));
-                        dMin = min(dMin, distSeg(p, p1, p2, t2));
-                        dMin = min(dMin, distSeg(p, p2, p3, t3));
+                    float x = sideDot * fs;
+                    if (x > -0.025 * scale && x < wingSpan + 0.095 * scale) {
+                        float nx = clamp((x - rootX) / max(wingSpan - rootX, 1e-4), 0.0, 1.0);
+                        float elbowBump = sin(nx * 3.14159);
+                        float yLead = lerp(-0.008, -0.004, nx) * scale - elbowBump * (0.048 * scale + lift * 0.032);
+                        float yTrailBase = lerp(0.064, -0.004, nx) * scale + elbowBump * (0.048 * scale) - lift * 0.030 * nx;
+
+                        float sparPhase = nx * 5.0;
+                        float scallopArch = sin(frac(sparPhase) * 3.14159);
+                        float yTrail = yTrailBase - scallopArch * (0.017 * scale * (1.0 - 0.30 * nx));
+
+                        float xBoundDist = max(rootX - x, x - wingSpan);
+                        float yBoundDist = max(yLead - y, y - yTrail);
+                        float memDist = max(xBoundDist, yBoundDist);
+
+                        if (memDist < 0.095 * scale) {
+                            float memMask = smoothstep(0.0025, -0.0020, memDist);
+                            float chordFrac = saturate((y - yLead) / max(yTrail - yLead, 0.012 * scale));
+                            float electricRipple = 0.5 + 0.5 * sin(nx * 22.0 - timeVal * 5.5 + chordFrac * 8.0);
+                            float memBody = memMask * (0.20 + 0.34 * exp(-chordFrac * 2.2) + 0.14 * electricRipple);
+                            outMembrane = max(outMembrane, memBody);
+
+                            float trailEdgeDist = abs(y - yTrail) + max(0.0, xBoundDist) * 2.0;
+                            float edgeGlow = exp(-trailEdgeDist * (240.0 / max(scale, 0.55)));
+                            outEdgeGlow = max(outEdgeGlow, edgeGlow);
+                            float auraFade = smoothstep(0.095 * scale, 0.045 * scale, max(0.0, memDist));
+                            outAura = max(outAura, exp(-max(0.0, memDist) * (44.0 / max(scale, 0.55))) * 0.72 * auraFade);
+                        }
+
+                        // Leading wing arm bone (shoulder -> forward elbow -> swept wingtip)
+                        float2 shoulder = root + perp * fs * rootX + dir * (0.008 * scale);
+                        float2 elbow = root + perp * fs * lerp(rootX, wingSpan, 0.44) + dir * (0.052 * scale + lift * 0.032);
+                        float2 wingTip = root + perp * fs * wingSpan + dir * (0.004 * scale + lift * 0.008);
+                        float tArm1, tArm2;
+                        float dArm = min(
+                            distSeg(p, shoulder, elbow, tArm1) - lerp(0.0032, 0.0024, tArm1) * scale,
+                            distSeg(p, elbow, wingTip, tArm2) - lerp(0.0024, 0.0008, tArm2) * scale);
+                        outBone = min(outBone, dArm);
+
+                        // Elbow spur claw
+                        float tSpur;
+                        float dSpur = distSeg(p, elbow, elbow + perp * fs * (0.008 * scale) + dir * (0.015 * scale), tSpur) - lerp(0.0018, 0.0003, tSpur) * scale;
+                        outBone = min(outBone, dSpur);
+
+                        // 5 anatomical wing finger spars terminating at the pointed scallop tips
+                        [loop]
+                        for (int r = 0; r < 5; r++) {
+                            float uTip = (float)(r + 1) * 0.20;
+                            float uRoot = 0.18 + (float)r * 0.155;
+                            float2 sStart = (uRoot < 0.44)
+                                ? lerp(shoulder, elbow, uRoot / 0.44)
+                                : lerp(elbow, wingTip, (uRoot - 0.44) / 0.56);
+                            float tipX = lerp(rootX, wingSpan, uTip);
+                            float tipBump = sin(uTip * 3.14159);
+                            float tipY = lerp(0.064, -0.004, uTip) * scale + tipBump * (0.048 * scale) - lift * 0.030 * uTip;
+                            float2 sEnd = root + perp * fs * tipX - dir * tipY;
+                            float2 sCtrl = lerp(sStart, sEnd, 0.46) + perp * fs * (0.014 * scale) + dir * (0.010 * scale);
+                            float tSpar;
+                            float dSpar = distCurve2(p, sStart, sCtrl, sEnd, tSpar);
+                            outBone = min(outBone, dSpar - lerp(0.0020, 0.0005, tSpar) * scale);
+                        }
                     }
+                }
+            }
+
+            float sampleLightningBolt(float2 p, float2 a, float2 b, float seed) {
+                float dMin = 10.0;
+                float2 prev = a;
+                [unroll]
+                for (int s = 1; s <= 5; s++) {
+                    float fs = (float)s / 5.0;
+                    float2 mid = lerp(a, b, fs);
+                    float2 dir = normalize(b - a + 1e-4);
+                    float2 perp = float2(-dir.y, dir.x);
+                    float jitter = (s == 5) ? 0.0 : (hash21(float2((float)s * 7.3, seed)) - 0.5) * 0.045;
+                    float2 cur = mid + perp * jitter;
+                    float tS;
+                    dMin = min(dMin, distSeg(p, prev, cur, tS));
+                    prev = cur;
                 }
                 return dMin;
             }
@@ -1261,9 +1244,12 @@ internal sealed class ShaderEffectPresenter : IDisposable
             float4 main(PSIn input) : SV_TARGET {
                 float aspect = Resolution.x / max(Resolution.y, 1.0);
                 float2 p = (input.uv - 0.5) * float2(aspect, 1.0);
+                float flapPhase = ExtraParams.x;
+                float lAge = ExtraParams.z;
+                float lSeed = ExtraParams.w;
 
                 float bgGlow = exp(-dot(p * 1.15, p * 1.15));
-                float3 col = lerp(float3(0.008, 0.018, 0.026), float3(0.026, 0.068, 0.088), bgGlow);
+                float3 col = lerp(float3(0.003, 0.009, 0.024), float3(0.014, 0.044, 0.105), bgGlow);
 
                 float2 joints[16];
                 [unroll]
@@ -1272,73 +1258,192 @@ internal sealed class ShaderEffectPresenter : IDisposable
                     joints[k * 2 + 1] = DragonJoints[k].zw;
                 }
 
+                float boltEnv = max(exp(-lAge * 3.8) * step(lAge, 0.9), exp(-ClickAge * 3.5) * step(ClickAge, 0.95));
+                float2 dj0 = p - joints[0];
+                float2 dj3 = p - joints[3];
+                float2 dj6 = p - joints[6];
+                float2 dj10 = p - joints[10];
+                float2 dj15 = p - joints[15];
+                float minJointDistSq = min(min(dot(dj0, dj0), dot(dj3, dj3)), min(min(dot(dj6, dj6), dot(dj10, dj10)), dot(dj15, dj15)));
+                float cullRadiusSq = (boltEnv > 0.02) ? 0.28 : 0.18;
+                if (minJointDistSq > cullRadiusSq) {
+                    return float4(saturate(col), 1.0);
+                }
+
                 float dSpineMin = 10.0;
-                float dVertebraMin = 10.0;
-                float dWingMin = 10.0;
+                float dPlatesMin = 10.0;
+                float dWingBoneMin = 10.0;
+                float wingMembrane = 0.0;
+                float wingEdgeGlow = 0.0;
+                float wingAura = 0.0;
+                float plateShade = 0.0;
                 float nodeGlow = 0.0;
 
-                [unroll]
+                [loop]
                 for (int i = 0; i < 15; i++) {
-                    float tSeg;
-                    float d = distSeg(p, joints[i], joints[i + 1], tSeg);
-                    dSpineMin = min(dSpineMin, d);
-
-                    float2 dir = normalize(joints[i] - joints[i + 1] + 1e-4);
+                    float2 a = joints[i];
+                    float2 b = joints[i + 1];
+                    float2 dir = normalize(a - b + 1e-4);
                     float2 perp = float2(-dir.y, dir.x);
 
-                    [unroll]
-                    for (int sub = 0; sub < 2; sub++) {
-                        float fu = (i + sub * 0.5) / 15.0;
-                        float2 stPos = lerp(joints[i], joints[i + 1], sub * 0.5);
-                        float w = lerp(0.026, 0.004, pow(fu, 0.72));
-                        float2 ribL = stPos + perp * w - dir * (w * 0.92);
-                        float2 ribR = stPos - perp * w - dir * (w * 0.92);
-                        float t1, t2;
-                        dVertebraMin = min(dVertebraMin, min(distSeg(p, stPos, ribL, t1), distSeg(p, stPos, ribR, t2)));
-                        nodeGlow += exp(-length(p - stPos) * lerp(95.0, 210.0, fu)) * lerp(0.55, 0.22, fu);
-                    }
+                    float tSeg;
+                    float dSeg = distSeg(p, a, b, tSeg);
+                    float fuSeg = ((float)i + tSeg) / 15.0;
+                    float fuSegCurve = sqrt(fuSeg) * 0.65 + fuSeg * 0.35;
+                    dSpineMin = min(dSpineMin, dSeg - lerp(0.0050, 0.0010, fuSegCurve));
 
-                    if (i == 3)
-                        dWingMin = min(dWingMin, sampleWingFan(p, joints[3], dir, perp, 7, 1.0));
-                    if (i == 7)
-                        dWingMin = min(dWingMin, sampleWingFan(p, joints[7], dir, perp, 5, 0.72));
+                    if (dSeg < 0.068) {
+                        [unroll]
+                        for (int sub = 0; sub < 2; sub++) {
+                            float fu = ((float)i + (float)sub * 0.5) / 15.0;
+                            float2 stPos = lerp(a, b, (float)sub * 0.5);
+                            float fuCurve = sqrt(fu) * 0.65 + fu * 0.35;
+                            float ribBulge = 0.017 * exp(-pow((fu - 0.32) * 5.2, 2.0));
+                            float scaleW = lerp(0.022, 0.0044, fuCurve) + ribBulge;
+                            float2 dSt = p - stPos;
+                            float stDistSq = dot(dSt, dSt);
+                            float maxHookR = scaleW * 2.3 + 0.008;
+
+                            if (stDistSq < maxHookR * maxHookR) {
+                                float2 hookTipL = stPos + perp * scaleW - dir * (scaleW * 1.15);
+                                float2 hookTipR = stPos - perp * scaleW - dir * (scaleW * 1.15);
+                                float2 hookCtrlL = stPos + perp * (scaleW * 0.96) + dir * (scaleW * 0.20);
+                                float2 hookCtrlR = stPos - perp * (scaleW * 0.96) + dir * (scaleW * 0.20);
+
+                                float tL, tR;
+                                float dHL = distCurve2(p, stPos + dir * (scaleW * 0.32), hookCtrlL, hookTipL, tL) - lerp(0.0030, 0.0006, tL) * (1.0 - fu * 0.50);
+                                float dHR = distCurve2(p, stPos + dir * (scaleW * 0.32), hookCtrlR, hookTipR, tR) - lerp(0.0030, 0.0006, tR) * (1.0 - fu * 0.50);
+                                float dPlate = min(dHL, dHR);
+                                if (dPlate < dPlatesMin) {
+                                    dPlatesMin = dPlate;
+                                    plateShade = 1.0 - fu * 0.45;
+                                }
+
+                                float stDist = sqrt(stDistSq);
+                                float dKeel = stDist - min(scaleW * 0.28, 0.0075);
+                                dPlatesMin = min(dPlatesMin, dKeel);
+                                nodeGlow += exp(-stDist * lerp(88.0, 200.0, fu)) * lerp(0.42, 0.16, fu);
+                            }
+                        }
+                    }
+                }
+
+                // Front & rear scalloped wings (generous bounds so aura never clips into a circle)
+                if (dot(dj3, dj3) < 0.15) {
+                    float2 wDir1 = normalize(joints[3] - joints[4] + 1e-4);
+                    float2 wPerp1 = float2(-wDir1.y, wDir1.x);
+                    float wb, wm, weg, wa;
+                    sampleWingFan(p, joints[3], wDir1, wPerp1, flapPhase, 1.08, Time, wb, wm, weg, wa);
+                    dWingBoneMin = min(dWingBoneMin, wb);
+                    wingMembrane = max(wingMembrane, wm);
+                    wingEdgeGlow = max(wingEdgeGlow, weg);
+                    wingAura = max(wingAura, wa);
+                }
+                float2 dj8 = p - joints[8];
+                if (dot(dj8, dj8) < 0.075) {
+                    float2 wDir2 = normalize(joints[8] - joints[9] + 1e-4);
+                    float2 wPerp2 = float2(-wDir2.y, wDir2.x);
+                    float wb2, wm2, weg2, wa2;
+                    sampleWingFan(p, joints[8], wDir2, wPerp2, flapPhase - 0.85, 0.66, Time, wb2, wm2, weg2, wa2);
+                    dWingBoneMin = min(dWingBoneMin, wb2);
+                    wingMembrane = max(wingMembrane, wm2 * 0.88);
+                    wingEdgeGlow = max(wingEdgeGlow, weg2 * 0.85);
+                    wingAura = max(wingAura, wa2 * 0.72);
+                }
+
+                // Spade / leaf tail fin at joints[15]
+                if (dot(dj15, dj15) < 0.0036) {
+                    float2 tDir = normalize(joints[14] - joints[15] + 1e-4);
+                    float2 tPerp = float2(-tDir.y, tDir.x);
+                    float tx = dot(dj15, -tDir);
+                    float ty = abs(dot(dj15, tPerp));
+                    if (tx > -0.006 && tx < 0.044) {
+                        float tNorm = saturate(tx / 0.042);
+                        float spadeW = sin(tNorm * 3.14159) * (0.017 - 0.006 * tNorm) + 0.002 * (1.0 - tNorm);
+                        float dTailFin = max(ty - spadeW, max(-0.004 - tx, tx - 0.042));
+                        dPlatesMin = min(dPlatesMin, dTailFin);
+                        wingEdgeGlow = max(wingEdgeGlow, exp(-abs(dTailFin) * 260.0) * 0.8);
+                    }
                 }
 
                 float2 head = joints[0];
-                float2 headDir = normalize(joints[0] - joints[1] + 1e-4);
-                float2 headPerp = float2(-headDir.y, headDir.x);
-                float2 snout = head + headDir * 0.036;
-                float2 cheekL = head + headPerp * 0.015 - headDir * 0.004;
-                float2 cheekR = head - headPerp * 0.015 - headDir * 0.004;
-                float ht1, ht2, ht3, ht4;
-                float dHead = min(
-                    min(distSeg(p, snout, cheekL, ht1), distSeg(p, snout, cheekR, ht2)),
-                    min(distSeg(p, cheekL, head - headDir * 0.016, ht3), distSeg(p, cheekR, head - headDir * 0.016, ht4)));
-                float skullFill = smoothstep(0.011, 0.002, length(p - (head + headDir * 0.008)));
+                float dHeadAll = 10.0;
+                float eyeMask = 0.0;
+                if (dot(dj0, dj0) < 0.0064) {
+                    float2 hDir = normalize(joints[0] - joints[1] + 1e-4);
+                    float2 hPerp = float2(-hDir.y, hDir.x);
+                    float2 snout = head + hDir * 0.038;
+                    float2 jawL = head + hPerp * 0.015 - hDir * 0.002;
+                    float2 jawR = head - hPerp * 0.015 - hDir * 0.002;
+                    float2 hornL = head + hPerp * 0.030 - hDir * 0.048;
+                    float2 hornR = head - hPerp * 0.030 - hDir * 0.048;
+                    float tH1, tH2, tH3, tH4;
+                    float dJaw = min(
+                        distCurve3(p, snout, head + hPerp * 0.013 + hDir * 0.015, jawL, tH1) - lerp(0.0018, 0.0038, tH1),
+                        distCurve3(p, snout, head - hPerp * 0.013 + hDir * 0.015, jawR, tH2) - lerp(0.0018, 0.0038, tH2));
+                    float dHorns = min(
+                        distCurve3(p, jawL, head + hPerp * 0.026 - hDir * 0.016, hornL, tH3) - lerp(0.0034, 0.0006, tH3),
+                        distCurve3(p, jawR, head - hPerp * 0.026 - hDir * 0.016, hornR, tH4) - lerp(0.0034, 0.0006, tH4));
+                    float skullBody = length(p - (head + hDir * 0.008)) - 0.013;
+                    dHeadAll = min(min(dJaw, dHorns), skullBody);
 
-                float hw1, hw2;
-                float dHorns = min(
-                    distSeg(p, cheekL, head + headPerp * 0.034 - headDir * 0.052, hw1),
-                    distSeg(p, cheekR, head - headPerp * 0.034 - headDir * 0.052, hw2));
+                    float eyeL = length(p - (head + hPerp * 0.007 + hDir * 0.011));
+                    float eyeR = length(p - (head - hPerp * 0.007 + hDir * 0.011));
+                    eyeMask = smoothstep(0.0032, 0.0010, min(eyeL, eyeR));
+                }
 
-                float spineLine = smoothstep(0.0038, 0.0008, dSpineMin);
-                float ribMask = smoothstep(0.0042, 0.0010, dVertebraMin);
-                float wingMask = smoothstep(0.0032, 0.0007, dWingMin);
-                float headMask = max(smoothstep(0.0048, 0.0012, min(dHead, dHorns)), skullFill);
+                float spineMask = smoothstep(0.0022, 0.0004, dSpineMin);
+                float plateMask = smoothstep(0.0022, 0.0004, dPlatesMin);
+                float wingBoneMask = smoothstep(0.0020, 0.0004, dWingBoneMin);
+                float headMask = smoothstep(0.0024, 0.0005, dHeadAll);
 
-                float3 dragonTint = lerp(float3(0.68, 0.95, 0.96), AccentColor.rgb, 0.35);
-                float3 coreWhite = float3(0.96, 1.00, 1.00);
+                float3 deepSteelBlue = lerp(float3(0.09, 0.38, 0.88), AccentColor.rgb, 0.25);
+                float3 electricCyan = float3(0.36, 0.90, 1.00);
+                float3 coreWhite = float3(0.95, 0.99, 1.00);
 
-                float combined = saturate(spineLine + ribMask * 0.92 + wingMask * 0.85 + headMask);
-                float glow = exp(-min(dSpineMin, min(dVertebraMin, dWingMin)) * 55.0) * 0.35 + nodeGlow * 0.35;
+                // Translucent glowing wing membrane + bioluminescent spine aura
+                float dMinAll = min(min(dSpineMin, dPlatesMin), min(dWingBoneMin, dHeadAll));
+                float glow = exp(-max(0.0, dMinAll) * 58.0) * 0.42 + nodeGlow * 0.28 + wingAura * 0.26;
+                col += deepSteelBlue * glow * Intensity;
+                col += lerp(deepSteelBlue * 0.85, electricCyan, wingMembrane * 0.55) * wingMembrane * 0.95 * Intensity;
+                col += lerp(electricCyan, coreWhite, 0.45) * wingEdgeGlow * 0.65 * Intensity;
 
-                col += dragonTint * glow * Intensity;
-                col = lerp(col, lerp(dragonTint, coreWhite, saturate(spineLine * 0.55 + headMask * 0.7)) * Intensity, combined);
+                float combined = saturate(max(max(spineMask, plateMask), max(wingBoneMask, headMask)));
+                float edgeRim = exp(-abs(dMinAll) * 420.0);
+                float3 bodyCol = lerp(deepSteelBlue * (0.75 + 0.35 * plateShade), electricCyan, saturate(spineMask * 0.55 + wingBoneMask * 0.45 + edgeRim * 0.65));
+                bodyCol = lerp(bodyCol, coreWhite, saturate(spineMask * 0.48 + headMask * 0.38 + wingBoneMask * 0.22));
+                col = lerp(col, bodyCol * Intensity, combined);
+                col = lerp(col, coreWhite * 1.15, eyeMask);
 
-                if (ClickAge < 1.5) {
-                    float dBreath = length(p - snout);
-                    float breath = exp(-abs(dBreath - ClickAge * 0.45) * 42.0) * exp(-ClickAge * 2.6);
-                    col += lerp(dragonTint, coreWhite, 0.5) * breath * 0.75 * Intensity;
+                // Subtle continuous electric crackle hugging the silhouette + periodic lightning bursts
+                float arcNoise = hash21(floor(p * 110.0) + floor(Time * 18.0));
+                float rimSparkle = exp(-abs(dMinAll) * 140.0) * step(0.93, arcNoise);
+                col += lerp(electricCyan, coreWhite, 0.65) * rimSparkle * 0.55 * Intensity;
+
+                if (boltEnv > 0.02) {
+                    float activeSeed = (ClickAge < lAge) ? floor(ClickAge * 18.0) + 7.1 : lSeed + floor(lAge * 16.0);
+                    float dBolts = 10.0;
+                    [unroll]
+                    for (int b = 0; b < 4; b++) {
+                        int srcIdx = (b == 0) ? 0 : (b == 1 ? 3 : (b == 2 ? 6 : 10));
+                        float angB = (hash21(float2((float)b * 13.7, activeSeed)) - 0.5) * 6.283;
+                        float lenB = 0.14 + hash21(float2(activeSeed, (float)b * 5.1)) * 0.22;
+                        float2 endPt = joints[srcIdx] + float2(cos(angB), sin(angB)) * lenB;
+                        dBolts = min(dBolts, sampleLightningBolt(p, joints[srcIdx], endPt, activeSeed + (float)b * 3.1));
+                    }
+                    float boltCore = smoothstep(0.0042, 0.0008, dBolts);
+                    float boltHalo = exp(-dBolts * 58.0);
+                    col += lerp(electricCyan, coreWhite, boltCore) * (boltCore * 1.45 + boltHalo * 0.72) * boltEnv * Intensity;
+
+                    [unroll]
+                    for (int spk = 0; spk < 8; spk++) {
+                        float2 spOrigin = joints[(spk * 2) % 14];
+                        float sa = hash21(float2((float)spk * 19.3, activeSeed)) * 6.283;
+                        float sr = (0.03 + 0.14 * saturate(lAge * 2.2)) * (0.4 + hash21(float2(activeSeed, (float)spk)));
+                        float2 spPos = spOrigin + float2(cos(sa), sin(sa)) * sr;
+                        float sdSpark = length(p - spPos);
+                        col += lerp(electricCyan, coreWhite, 0.65) * exp(-sdSpark * 150.0) * boltEnv * 1.2 * Intensity;
+                    }
                 }
 
                 return float4(saturate(col), 1.0);

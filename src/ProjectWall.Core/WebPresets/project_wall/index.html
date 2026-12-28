@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PROJECT WALL</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="hud-corner">
+    <div class="hud-drawer" id="hudDrawer">
+      <div class="mode-row">
+        <button class="btn on" data-mode="auto">AUTO MORPH</button>
+        <button class="btn" data-mode="text">3D TEXT</button>
+        <button class="btn" data-mode="waves">SILK WAVES</button>
+        <button class="btn" data-mode="sphere">ORB</button>
+      </div>
+      <div class="text-row">
+        <input type="text" id="customText" maxlength="28" value="PROJECT WALL" placeholder="PROJECT WALL" aria-label="Custom 3D Text">
+        <button class="btn" id="applyTextBtn">SET</button>
+        <button class="btn" id="kbdToggleBtn" title="On-Screen Mouse Keypad">&#9000;</button>
+        <button class="btn" id="resetTextBtn" title="Reset to PROJECT WALL">RESET</button>
+      </div>
+      <div class="keypad" id="keypad"></div>
+    </div>
+    <button class="hud-fab" id="hudToggle" title="3D Text &amp; Morph Controls" aria-label="3D Text and Morph Controls">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M12 2v3m0 14v3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M2 12h3m14 0h3M4.9 19.1l2.1-2.1m10-10 2.1-2.1"></path>
+      </svg>
+    </button>
+  </div>
+  <canvas id="c"></canvas>
+  <script src="js/main.js"></script>
+</body>
+</html>

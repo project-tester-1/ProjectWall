@@ -474,9 +474,14 @@
 
                                 <CheckBox x:Name="InteractiveCursorBox" Content="Cursor reactive" IsChecked="True" Checked="OnInteractiveCheckChanged" Unchecked="OnInteractiveCheckChanged" Margin="0,0,0,8" />
 
-                                <StackPanel x:Name="InteractiveDifficultyPanel" Visibility="Collapsed">
+                                <StackPanel x:Name="InteractiveDifficultyPanel" Visibility="Collapsed" Margin="0,0,0,8">
                                     <TextBlock Text="DIFFICULTY" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                     <ComboBox x:Name="InteractiveDifficultyCombo" SelectionChanged="OnInteractiveDifficultyChanged" />
+                                </StackPanel>
+
+                                <StackPanel x:Name="InteractiveStylePanel" Visibility="Collapsed">
+                                    <TextBlock Text="FLUID STYLE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="InteractiveStyleCombo" SelectionChanged="OnInteractiveStyleChanged" />
                                 </StackPanel>
                             </StackPanel>
 

@@ -36,6 +36,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _desktopIconsMenuItem;
     private readonly System.Windows.Forms.Timer _frameTimer;
     private readonly System.Windows.Forms.Timer _playlistTimer;
+    private readonly System.Windows.Forms.Timer _telemetryTimer;
     private readonly List<(DesktopHostWindow Host, D3D11Presenter Presenter)> _outputs = [];
     private readonly List<ShaderEffectPresenter> _shaderPresenters = [];
     private readonly List<EffectsRenderGraph> _effectGraphs = [];
@@ -44,8 +45,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly SystemStateMonitor _systemMonitor;
     private readonly ResourceWatchdog _watchdog;
     private readonly DesktopPhysicsWorld _physicsWorld;
-    private readonly RetroArcadeState _retroArcade = new();
-    private readonly InfinityRunnerState _infinityRunner = new();
     private readonly WhiteDragonState _whiteDragon = new();
     private DesktopColliderTracker? _colliderTracker;
     private DesktopMouseTracker? _mouseTracker;
@@ -114,7 +113,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _desktopIconsMenuItem = new ToolStripMenuItem(_settings.ShowDesktopIcons ? "Desktop Icons: Shown" : "Desktop Icons: Hidden", null, (_, _) => ToggleDesktopIcons());
         var openItem = new ToolStripMenuItem("Set Local Wallpaper...", null, (_, _) => PromptOpenWallpaper());
         var testWatchdogItem = new ToolStripMenuItem("Test Watchdog Fallback", null, (_, _) => TriggerStaticFallback("Simulated watchdog RAM cap reached."));
-        var exitItem = new ToolStripMenuItem("Quit ProjectWall", null, (_, _) => ExitThread());
+        var exitItem = new ToolStripMenuItem("Quit ProjectWall", null, (_, _) => RequestQuit());
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(openUiItem);
@@ -146,6 +145,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _playlistTimer = new System.Windows.Forms.Timer();
         _playlistTimer.Tick += (_, _) => AdvancePlaylist();
         ConfigurePlaylistTimer();
+
+        _telemetryTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        _telemetryTimer.Tick += OnTelemetryTick;
+        _telemetryTimer.Start();
 
         _occlusionMonitor = new WindowOcclusionMonitor(_outputs[0].Host.Handle, _canvasBounds);
         _occlusionMonitor.OcclusionChanged += occluded =>
@@ -349,7 +352,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         if (request.Command == IpcCommandType.Shutdown)
         {
-            _uiSyncContext.Post(_ => ExitThread(), null);
+            _uiSyncContext.Post(_ => RequestQuit(), null);
             return new IpcResponse(true, "Shutting down.");
         }
 
@@ -388,9 +391,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
                                 _settings.InteractiveCursorReactive = update.CursorReactive.Value;
                             if (update.Difficulty.HasValue)
                                 _settings.InteractiveDifficulty = update.Difficulty.Value;
+                            if (update.StyleIndex.HasValue)
+                                _settings.InteractiveStyleIndex = Math.Clamp(update.StyleIndex.Value, 0, 5);
                             _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
                             _settings.Save(_paths);
                             UpdatePlaybackState();
+                            if (_webActive && (_activeWebEntry?.Id is "minimal_clock_grid" or "white_dragon"))
+                            {
+                                for (var i = 0; i < _webHosts.Count; i++)
+                                {
+                                    if (_targetOutputIndex < 0 || _targetOutputIndex == i)
+                                        _ = _webHosts[i].SetInteractiveParamsAsync(_settings.InteractiveSpeed, _settings.InteractiveIntensity, _settings.InteractiveCursorReactive);
+                                }
+                            }
                         }
                         tcs.SetResult(new IpcResponse(true, "Effect parameters updated."));
                         break;
@@ -779,6 +792,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _mouseTracker ??= new DesktopMouseTracker(_canvasBounds);
             _mouseTracker.UpdateBounds(_canvasBounds);
 
+            var bundledFolder = preset.Id.ToLowerInvariant() switch
+            {
+                "minimal_clock_grid" => "samurai_clock",
+                "white_dragon" => "blue_dragon",
+                _ => null
+            };
+            if (bundledFolder is not null && TryApplyBundledWebInteractivePreset(preset, bundledFolder, monitorIndex))
+                return null;
+
             if (_shaderPresenters.Count != _outputs.Count)
             {
                 ReleaseWebHosts();
@@ -795,9 +817,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             foreach (var sp in _shaderPresenters)
                 sp.SetPreset(preset.ShaderKey);
 
-            if (string.Equals(preset.ShaderKey, "infinity_runner", StringComparison.OrdinalIgnoreCase))
-                _infinityRunner.Reset();
-            else if (string.Equals(preset.ShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(preset.ShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
                 _whiteDragon.Reset();
 
             _interactiveActive = true;
@@ -829,6 +849,64 @@ internal sealed class TrayApplicationContext : ApplicationContext
             TriggerStaticFallback($"Interactive shader error: {ex.Message}");
             return ex.Message;
         }
+    }
+
+    private bool TryApplyBundledWebInteractivePreset(InteractivePreset preset, string folderKey, int monitorIndex)
+    {
+        var presetDir = Path.Combine(AppContext.BaseDirectory, "WebPresets", folderKey);
+        var presetIndex = Path.Combine(presetDir, "index.html");
+        if (!File.Exists(presetIndex))
+            return false;
+
+        _interactiveActive = false;
+        _dynamicSceneActive = false;
+        _activeDynamicRecipe = null;
+        _cachedDynamicSourcePath = null;
+        _activeShaderKey = null;
+        foreach (var eg in _effectGraphs)
+            eg.ReleaseSceneResources();
+        _frameTimer.Stop();
+
+        if (_webHosts.Count != _outputs.Count)
+        {
+            ReleaseWebHosts();
+            foreach (var (host, presenter) in _outputs)
+            {
+                presenter.ReleaseStagingTexture();
+                _webHosts.Add(new WebWallpaperHost(host, _paths));
+            }
+        }
+
+        _webInputForwarder ??= new DesktopWebInputForwarder(ResolveWebInputTarget);
+        _activeWebEntry = new WebWallpaperEntry(
+            Id: preset.Id,
+            Name: preset.Name,
+            RootDir: presetDir,
+            EntryFile: "index.html",
+            PreviewImagePath: null,
+            TotalSizeBytes: new FileInfo(presetIndex).Length,
+            FileCount: 1,
+            ImportedAtUtc: DateTimeOffset.UtcNow,
+            ScanOutcome: AvScanOutcome.Clean,
+            ScanNote: preset.Description);
+        _webActive = true;
+
+        for (var i = 0; i < _webHosts.Count; i++)
+        {
+            if (_targetOutputIndex < 0 || _targetOutputIndex == i)
+            {
+                _ = _webHosts[i].SetInteractiveParamsAsync(_settings.InteractiveSpeed, _settings.InteractiveIntensity, _settings.InteractiveCursorReactive);
+                _ = _webHosts[i].LoadAsync(_activeWebEntry);
+            }
+        }
+
+        _settings.ActiveWallpaperKind = WallpaperKind.Interactive;
+        _settings.ActiveInteractivePresetId = preset.Id;
+        _settings.ActiveMonitorIndex = monitorIndex;
+        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+        _settings.Save(_paths);
+        UpdatePlaybackState();
+        return true;
     }
 
     public string? ApplyDynamicScene(string sceneId, int monitorIndex = -1)
@@ -1268,28 +1346,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 Span<System.Numerics.Vector4> dragonJoints = stackalloc System.Numerics.Vector4[8];
                 var hasDragon = false;
 
-                if (string.Equals(_activeShaderKey, "retro_arcade", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(_activeShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
                 {
-                    customOverride = _retroArcade.Step(interactiveDt, mouse.X, mouse.ClickAge, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, _settings.InteractiveDifficulty);
-                    extraParams = new System.Numerics.Vector4(_retroArcade.Level + (0.5f + _retroArcade.AlienSwayX), (float)_settings.InteractiveDifficulty, _retroArcade.EnemyBulletPacked, _retroArcade.ShieldFlash);
-                }
-                else if (string.Equals(_activeShaderKey, "infinity_runner", StringComparison.OrdinalIgnoreCase))
-                {
-                    customOverride = _infinityRunner.Step(interactiveDt, mouse.X, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, _settings.InteractiveDifficulty, dragonJoints);
-                    extraParams = new System.Numerics.Vector4(_infinityRunner.SteerTilt, (float)_settings.InteractiveDifficulty, _infinityRunner.HitFlash, 0f);
+                    var aspect = _outputs.Count > 0
+                        ? (float)_outputs[0].Presenter.TargetWidth / Math.Max(1, _outputs[0].Presenter.TargetHeight)
+                        : 16f / 9f;
+                    _whiteDragon.Step(interactiveDt, aspect, mouse.X, mouse.Y, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, dragonJoints);
+                    extraParams = new System.Numerics.Vector4(_whiteDragon.FlapPhase, (float)_settings.InteractiveDifficulty, _whiteDragon.LightningAge, _whiteDragon.LightningSeed);
                     hasDragon = true;
                 }
                 else
                 {
-                    extraParams = new System.Numerics.Vector4(0f, (float)_settings.InteractiveDifficulty, 0f, 0f);
-                    if (string.Equals(_activeShaderKey, "white_dragon", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var aspect = _outputs.Count > 0
-                            ? (float)_outputs[0].Presenter.TargetWidth / Math.Max(1, _outputs[0].Presenter.TargetHeight)
-                            : 16f / 9f;
-                        _whiteDragon.Step(interactiveDt, aspect, mouse.X, mouse.Y, (float)_settings.InteractiveSpeed, _settings.InteractiveCursorReactive, dragonJoints);
-                        hasDragon = true;
-                    }
+                    extraParams = new System.Numerics.Vector4(0f, (float)_settings.InteractiveDifficulty, _settings.InteractiveStyleIndex, 0f);
                 }
 
                 var presentedFirst = false;
@@ -1506,16 +1574,66 @@ internal sealed class TrayApplicationContext : ApplicationContext
         return Icon.FromHandle(bmp.GetHicon());
     }
 
+    private bool _quitRequested;
+
+    private void RequestQuit()
+    {
+        if (_quitRequested || _disposed)
+            return;
+
+        _quitRequested = true;
+        try { _trayIcon.Visible = false; } catch { }
+        // Defer ExitThread until ContextMenuStrip finishes closing its Win32 menu loop.
+        _uiSyncContext.Post(_ =>
+        {
+            try { ExitThread(); }
+            catch { Application.Exit(); }
+        }, null);
+    }
+
     protected override void ExitThreadCore()
     {
-        if (!_settings.ShowDesktopIcons)
-            DesktopIconsHelper.SetDesktopIconsVisible(true);
+        try { _trayIcon.Visible = false; } catch { }
+        try
+        {
+            if (!_settings.ShowDesktopIcons)
+                DesktopIconsHelper.SetDesktopIconsVisible(true);
+        }
+        catch
+        {
+        }
 
-        _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
-        _settings.Save(_paths);
-        _crashGuard.MarkCleanExit();
-        DisposeResources();
+        try
+        {
+            _settings.LastModifiedUtc = DateTimeOffset.UtcNow;
+            _settings.Save(_paths);
+        }
+        catch
+        {
+        }
+
+        try { _crashGuard.MarkCleanExit(); } catch { }
+        try { DisposeResources(); } catch { }
         base.ExitThreadCore();
+    }
+
+    private void OnTelemetryTick(object? sender, EventArgs e)
+    {
+        if (_disposed || !_webActive || _webHosts.Count == 0)
+            return;
+
+        if (!string.Equals(_activeWebEntry?.Id, "preset_reactor_core", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (_userPaused || _occludedPaused || _powerOrLockPaused || _loadPaused)
+            return;
+
+        var (cpu, gpu, ramPct, ramUsedGb, ramTotalGb, netType) = _watchdog.SampleSystemTelemetry();
+        for (var i = 0; i < _webHosts.Count; i++)
+        {
+            if (_targetOutputIndex < 0 || _targetOutputIndex == i)
+                _ = _webHosts[i].UpdateSystemTelemetryAsync(cpu, gpu, ramPct, ramUsedGb, ramTotalGb, netType);
+        }
     }
 
     private void DisposeResources()
@@ -1524,44 +1642,49 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
 
         _disposed = true;
-        _ipcServer.Dispose();
-        _playlistTimer.Stop();
-        _playlistTimer.Dispose();
-        _frameTimer.Stop();
-        _frameTimer.Dispose();
-        _folderWatcher.Dispose();
-        _dynamicSceneStore.Dispose();
-        _webWallpaperStore.Dispose();
-        ReleaseWebHosts();
-        _watchdog.Dispose();
-        _systemMonitor.Dispose();
-        _occlusionMonitor.Dispose();
-        _colliderTracker?.Dispose();
-        _mouseTracker?.Dispose();
-        _decoder?.Dispose();
+        static void SafeDispose(Action action)
+        {
+            try { action(); } catch { }
+        }
 
-        ReleaseWebHosts();
+        SafeDispose(() => _ipcServer.Dispose());
+        SafeDispose(() => { _telemetryTimer.Stop(); _telemetryTimer.Dispose(); });
+        SafeDispose(() => { _playlistTimer.Stop(); _playlistTimer.Dispose(); });
+        SafeDispose(() => { _frameTimer.Stop(); _frameTimer.Dispose(); });
+        SafeDispose(() => _folderWatcher.Dispose());
+        SafeDispose(() => _dynamicSceneStore.Dispose());
+        SafeDispose(() => _webWallpaperStore.Dispose());
+        SafeDispose(ReleaseWebHosts);
+        SafeDispose(() => _watchdog.Dispose());
+        SafeDispose(() => _systemMonitor.Dispose());
+        SafeDispose(() => _occlusionMonitor.Dispose());
+        SafeDispose(() => _colliderTracker?.Dispose());
+        SafeDispose(() => _mouseTracker?.Dispose());
+        SafeDispose(() => _decoder?.Dispose());
 
         foreach (var sp in _shaderPresenters)
-            sp.Dispose();
+            SafeDispose(sp.Dispose);
         _shaderPresenters.Clear();
 
         foreach (var eg in _effectGraphs)
-            eg.Dispose();
+            SafeDispose(eg.Dispose);
         _effectGraphs.Clear();
 
         foreach (var (host, presenter) in _outputs)
         {
-            presenter.Dispose();
-            host.DetachFromDesktop();
-            host.Dispose();
+            SafeDispose(presenter.Dispose);
+            SafeDispose(host.DetachFromDesktop);
+            SafeDispose(host.Dispose);
         }
         _outputs.Clear();
 
-        _trayIcon.Visible = false;
-        var trayIcon = _trayIcon.Icon;
-        _trayIcon.Icon = null;
-        trayIcon?.Dispose();
-        _trayIcon.Dispose();
+        SafeDispose(() =>
+        {
+            _trayIcon.Visible = false;
+            var trayIcon = _trayIcon.Icon;
+            _trayIcon.Icon = null;
+            trayIcon?.Dispose();
+            _trayIcon.Dispose();
+        });
     }
 }

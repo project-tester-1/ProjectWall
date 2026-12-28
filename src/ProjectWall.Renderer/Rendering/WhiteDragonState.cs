@@ -8,6 +8,14 @@ internal sealed class WhiteDragonState
     private readonly Vector2[] _joints = new Vector2[JointCount];
     private bool _initialized;
     private float _phase;
+    private float _flapPhase;
+    private float _lightningTimer;
+    private float _lightningAge = 10f;
+    private float _lightningSeed = 1.0f;
+
+    public float FlapPhase => _flapPhase;
+    public float LightningAge => _lightningAge;
+    public float LightningSeed => _lightningSeed;
 
     public WhiteDragonState()
     {
@@ -18,6 +26,11 @@ internal sealed class WhiteDragonState
     {
         for (var i = 0; i < JointCount; i++)
             _joints[i] = new Vector2(0.5f - i * 0.024f, 0.5f);
+        _phase = 0f;
+        _flapPhase = 0f;
+        _lightningTimer = 1.2f;
+        _lightningAge = 10f;
+        _lightningSeed = 1.37f;
         _initialized = true;
     }
 
@@ -26,7 +39,18 @@ internal sealed class WhiteDragonState
         if (!_initialized)
             Reset();
 
+        dt = Math.Clamp(dt, 0.001f, 0.1f);
         _phase += dt * 4.2f * speed;
+        _flapPhase += dt * 5.2f * speed;
+
+        _lightningTimer -= dt;
+        _lightningAge += dt;
+        if (_lightningTimer <= 0f)
+        {
+            _lightningTimer = 2.4f + (MathF.Sin(_phase * 1.73f) * 0.5f + 0.5f) * 1.4f;
+            _lightningAge = 0f;
+            _lightningSeed = (_lightningSeed * 1.61803f + 0.37f) % 100f;
+        }
 
         Vector2 target;
         if (cursorReactive)
@@ -42,22 +66,22 @@ internal sealed class WhiteDragonState
         var head = _joints[0];
         var toTarget = target - head;
         var dist = toTarget.Length();
-        var followRate = Math.Clamp(dt * (4.5f + dist * 6.0f) * speed, 0.02f, 0.45f);
+        var followRate = Math.Clamp(dt * (3.8f + dist * 5.2f) * speed, 0.015f, 0.35f);
         if (dist > 0.002f)
         {
             var dir = toTarget / dist;
             var perp = new Vector2(-dir.Y, dir.X);
-            var swim = perp * MathF.Sin(_phase) * Math.Min(0.014f, dist * 0.15f);
-            head += toTarget * followRate + swim * dt * 8f;
+            var swim = perp * MathF.Sin(_phase * 0.85f) * Math.Min(0.016f, dist * 0.14f);
+            head += toTarget * followRate + swim * dt * 7f;
         }
         else
         {
-            head += new Vector2(MathF.Cos(_phase * 0.7f), MathF.Sin(_phase * 0.7f)) * 0.0008f;
+            head += new Vector2(MathF.Cos(_phase * 0.65f), MathF.Sin(_phase * 0.65f)) * 0.0012f;
         }
 
         _joints[0] = head;
 
-        const float segLen = 0.044f;
+        const float segLen = 0.036f;
         for (var i = 1; i < JointCount; i++)
         {
             var prev = _joints[i - 1];
@@ -70,7 +94,8 @@ internal sealed class WhiteDragonState
                 delta /= len;
 
             var perp = new Vector2(-delta.Y, delta.X);
-            var wave = MathF.Sin(_phase - i * 0.52f) * 0.0028f * (0.25f + i / (float)JointCount);
+            var tNorm = i / (float)JointCount;
+            var wave = MathF.Sin(_phase * 0.85f - i * 0.44f) * 0.0022f * (0.20f + tNorm);
             _joints[i] = prev + delta * segLen + perp * wave;
         }
 

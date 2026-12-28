@@ -7,10 +7,22 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div class="hud">
-    <button class="btn" id="palBtn">PALETTE: NEON</button>
-    <button class="btn" id="sfxBtn">SFX: ON</button>
-    <button class="btn" id="clrBtn">CLEAR</button>
+  <div class="hud-corner">
+    <div class="hud-drawer" id="hudDrawer">
+      <button class="btn" id="palBtn">PALETTE: NEON</button>
+      <button class="btn" id="sfxBtn">SFX: ON</button>
+      <button class="btn" id="clrBtn">CLEAR</button>
+    </div>
+    <button class="hud-fab" id="hudToggle" title="Fluid Ink Controls" aria-label="Fluid Ink Controls">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="7" x2="20" y2="7"></line>
+        <line x1="4" y1="12" x2="20" y2="12"></line>
+        <line x1="4" y1="17" x2="20" y2="17"></line>
+        <circle cx="9" cy="7" r="2" fill="currentColor"></circle>
+        <circle cx="15" cy="12" r="2" fill="currentColor"></circle>
+        <circle cx="10" cy="17" r="2" fill="currentColor"></circle>
+      </svg>
+    </button>
   </div>
   <canvas id="c"></canvas>
   <script src="js/main.js"></script>

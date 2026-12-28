@@ -43,8 +43,8 @@
     return a + (b - a) * ux + (d - a) * uy + (a - b - d + e) * ux * uy;
   }
 
-  let sym = 6, mirror = true, spiral = true, autoWeave = true;
-  let col1 = '#38bdf8', col2 = '#a855f7';
+  let sym = 6, glowBoost = 1.5, mirror = true, spiral = true, autoWeave = true;
+  let col1 = '#38bdf8', col2 = '#c084fc';
 
   function pushSnapshot() {
     try {
@@ -58,6 +58,10 @@
   const symRng = document.getElementById('symRng');
   const symVal = document.getElementById('symVal');
   symRng.oninput = () => { sym = Number(symRng.value); symVal.textContent = sym + 'x'; };
+
+  const glowRng = document.getElementById('glowRng');
+  const glowVal = document.getElementById('glowVal');
+  glowRng.oninput = () => { glowBoost = Number(glowRng.value); glowVal.textContent = glowBoost.toFixed(1) + 'x'; };
 
   const mirrorBtn = document.getElementById('mirrorBtn');
   mirrorBtn.onclick = () => { mirror = !mirror; mirrorBtn.classList.toggle('on', mirror); };
@@ -104,7 +108,6 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
-  // Gossamer multi-strand silk emitters
   const STRANDS = 14;
   let drawing = false;
   let mx = W * 0.5, my = H * 0.5;
@@ -152,7 +155,7 @@
     const dx1 = x1 - cx, dy1 = y1 - cy;
 
     ctx.strokeStyle = colorStr;
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = Math.min(1, alpha);
     ctx.lineWidth = width;
 
     for (let s = 0; s < sym; s++) {
@@ -186,6 +189,7 @@
     const c1 = hexToRgb(col1), c2 = hexToRgb(col2);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
+    const boost = alphaScale * glowBoost;
 
     for (let i = 0; i < STRANDS; i++) {
       const st = ribbon[i];
@@ -210,28 +214,34 @@
       st.y += st.vy;
 
       const mix = 0.5 + 0.5 * Math.sin(t * 0.9 + i * 0.42);
-      const r = Math.round(c1[0] + (c2[0] - c1[0]) * mix);
-      const g = Math.round(c1[1] + (c2[1] - c1[1]) * mix);
-      const b = Math.round(c1[2] + (c2[2] - c1[2]) * mix);
+      const r = Math.min(255, Math.round((c1[0] + (c2[0] - c1[0]) * mix) * 1.12));
+      const g = Math.min(255, Math.round((c1[1] + (c2[1] - c1[1]) * mix) * 1.12));
+      const b = Math.min(255, Math.round((c1[2] + (c2[2] - c1[2]) * mix) * 1.12));
       const rgb = `rgb(${r},${g},${b})`;
 
-      // Fine silk filament + soft inner sheen
-      drawSymmetricSegment(st.px, st.py, st.x, st.y, rgb, 0.095 * alphaScale, 0.9);
+      const coreR = Math.min(255, Math.round(r + (255 - r) * 0.58));
+      const coreG = Math.min(255, Math.round(g + (255 - g) * 0.58));
+      const coreB = Math.min(255, Math.round(b + (255 - b) * 0.58));
+      const coreRgb = `rgb(${coreR},${coreG},${coreB})`;
+
+      // Soft bloom sheath + vibrant silk filament + bright luminous core
       if ((i & 1) === 0) {
-        drawSymmetricSegment(st.px, st.py, st.x, st.y, rgb, 0.036 * alphaScale, 2.4);
+        drawSymmetricSegment(st.px, st.py, st.x, st.y, rgb, 0.065 * boost, 3.8);
       }
+      drawSymmetricSegment(st.px, st.py, st.x, st.y, rgb, 0.16 * boost, 1.35);
+      drawSymmetricSegment(st.px, st.py, st.x, st.y, coreRgb, 0.11 * boost, 0.65);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  // Seed luminous opening silk mandala
+  // Seed luminous high-contrast opening silk mandala
   resetRibbon(W * 0.65, H * 0.38);
-  for (let k = 0; k < 96; k++) {
+  for (let k = 0; k < 105; k++) {
     autoPhase += 0.065;
-    const ax = W * 0.5 + Math.cos(autoPhase * 1.1) * Math.min(W, H) * 0.24 * Math.sin(autoPhase * 0.4);
-    const ay = H * 0.5 + Math.sin(autoPhase * 1.4) * Math.min(W, H) * 0.22;
-    stepStrands(ax, ay, k * 0.04, 0.95);
+    const ax = W * 0.5 + Math.cos(autoPhase * 1.1) * Math.min(W, H) * 0.25 * Math.sin(autoPhase * 0.4);
+    const ay = H * 0.5 + Math.sin(autoPhase * 1.4) * Math.min(W, H) * 0.23;
+    stepStrands(ax, ay, k * 0.04, 1.05);
   }
 
   let frameCount = 0;
@@ -240,18 +250,18 @@
     const t = now * 0.001;
 
     if (drawing) {
-      stepStrands(mx, my, t, 1.1);
+      stepStrands(mx, my, t, 1.18);
     } else if (autoWeave && now - lastUserStroke > 2200) {
-      if ((frameCount % 6) === 0) {
+      if ((frameCount % 8) === 0) {
         ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.022)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.016)';
         ctx.fillRect(0, 0, W, H);
       }
       autoPhase += 0.02;
       const rad = Math.min(W, H) * (0.14 + 0.16 * Math.sin(autoPhase * 0.37));
       const ax = W * 0.5 + Math.cos(autoPhase * 1.25) * rad;
       const ay = H * 0.5 + Math.sin(autoPhase * 1.65) * rad;
-      stepStrands(ax, ay, t, 0.62);
+      stepStrands(ax, ay, t, 0.78);
     }
 
     requestAnimationFrame(loop);

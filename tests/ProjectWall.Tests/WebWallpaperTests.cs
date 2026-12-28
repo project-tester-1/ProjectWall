@@ -64,7 +64,8 @@ public class WebWallpaperTests : IDisposable
     [Fact]
     public void BuiltInWebPresetsAndNewInteractiveShadersResolve()
     {
-        Assert.Equal(13, BuiltInWebPresets.All.Count);
+        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_project_wall"));
         foreach (var preset in BuiltInWebPresets.All)
         {
             var entry = BuiltInWebPresets.ResolveEntry(preset.Id);
@@ -79,17 +80,29 @@ public class WebWallpaperTests : IDisposable
         Assert.Null(BuiltInWebPresets.ResolveEntry("preset_synth_pad"));
         Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_grand_piano"));
 
-        Assert.Equal(7, InteractivePresets.All.Count);
+        Assert.Equal(5, InteractivePresets.All.Count);
         Assert.NotNull(InteractivePresets.FindById("white_dragon"));
         Assert.Null(InteractivePresets.FindById("quantum_vortex"));
+        Assert.Null(InteractivePresets.FindById("retro_arcade"));
+        Assert.Null(InteractivePresets.FindById("infinity_runner"));
 
         var dragon = new WhiteDragonState();
         Span<System.Numerics.Vector4> joints = stackalloc System.Numerics.Vector4[8];
         dragon.Step(0.016f, 16f / 9f, 0.7f, 0.4f, 1.0f, true, joints);
         Assert.False(float.IsNaN(joints[0].X));
+    }
 
-        var arcade = new RetroArcadeState();
-        Assert.Equal(1, arcade.Level);
+    [Fact]
+    public void FluidInkPresetIsCursorOnlyAndIncludesRocketFirecrackerAudio()
+    {
+        var entry = BuiltInWebPresets.ResolveEntry("preset_fluid_ink");
+        Assert.NotNull(entry);
+        var js = File.ReadAllText(Path.Combine(entry!.RootDir, "js", "main.js"));
+
+        Assert.DoesNotContain("performance.now() - lastMoveAt > 2000", js, StringComparison.Ordinal);
+        Assert.Contains("playRocketFirecracker", js, StringComparison.Ordinal);
+        Assert.Contains("playSparkleTick", js, StringComparison.Ordinal);
+        Assert.Contains("AudioContext", js, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,7 +160,7 @@ public class WebWallpaperTests : IDisposable
                 Assert.True(File.Exists(imported.Entry.PreviewImagePath));
             }
 
-            Assert.Equal(13, store.Entries.Count);
+            Assert.Equal(14, store.Entries.Count);
         }
     }
 

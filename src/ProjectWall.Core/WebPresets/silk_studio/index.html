@@ -8,26 +8,33 @@
 </head>
 <body>
   <div class="dock">
-    <div class="bar" id="bar">
+    <button class="mini-tab" id="hideBtn" title="Toggle Silk Studio Controls" aria-label="Toggle Silk Studio Controls">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </svg>
+      <span>SILK</span>
+    </button>
+    <div class="bar collapsed" id="bar">
       <button class="btn" id="newBtn">New</button>
       <button class="btn" id="undoBtn">Undo</button>
       <button class="btn" id="redoBtn">Redo</button>
       <div class="sep"></div>
       <span class="lbl">Colors
         <input type="color" id="col1" value="#38bdf8" title="Primary Strand Color">
-        <input type="color" id="col2" value="#a855f7" title="Secondary Blend Color">
+        <input type="color" id="col2" value="#c084fc" title="Secondary Blend Color">
       </span>
-      <span class="swatch" data-c1="#38bdf8" data-c2="#a855f7" style="background:linear-gradient(135deg,#38bdf8,#a855f7);" title="Cobalt Violet"></span>
+      <span class="swatch" data-c1="#38bdf8" data-c2="#c084fc" style="background:linear-gradient(135deg,#38bdf8,#c084fc);" title="Cobalt Violet"></span>
       <span class="swatch" data-c1="#f43f5e" data-c2="#f59e0b" style="background:linear-gradient(135deg,#f43f5e,#f59e0b);" title="Crimson Amber"></span>
       <span class="swatch" data-c1="#10b981" data-c2="#06b6d4" style="background:linear-gradient(135deg,#10b981,#06b6d4);" title="Emerald Cyan"></span>
-      <span class="swatch" data-c1="#e2e8f0" data-c2="#64748b" style="background:linear-gradient(135deg,#e2e8f0,#64748b);" title="Silver Silk"></span>
+      <span class="swatch" data-c1="#f8fafc" data-c2="#93c5fd" style="background:linear-gradient(135deg,#f8fafc,#93c5fd);" title="Silver Ice"></span>
       <div class="sep"></div>
-      <label class="lbl">Symmetry <input type="range" id="symRng" min="1" max="6" value="6"><span id="symVal">6x</span></label>
+      <label class="lbl">Sym <input type="range" id="symRng" min="1" max="6" value="6"><span id="symVal">6x</span></label>
+      <label class="lbl">Glow <input type="range" id="glowRng" min="0.7" max="2.2" step="0.1" value="1.5"><span id="glowVal">1.5x</span></label>
       <button class="btn on" id="mirrorBtn">Mirror</button>
       <button class="btn on" id="spiralBtn">Spiral</button>
       <button class="btn on" id="autoBtn">Auto Weave</button>
     </div>
-    <button class="mini-tab" id="hideBtn">SILK STUDIO</button>
   </div>
   <canvas id="c"></canvas>
   <script src="js/main.js"></script>

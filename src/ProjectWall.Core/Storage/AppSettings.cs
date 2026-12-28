@@ -34,15 +34,16 @@ public sealed class AppSettings
     public MultiMonitorMode MonitorMode { get; set; } = MultiMonitorMode.PrimaryOnly;
     public WallpaperFitMode FitMode { get; set; } = WallpaperFitMode.Fill;
     public string? ActiveWallpaperPath { get; set; }
-    public WallpaperKind ActiveWallpaperKind { get; set; } = WallpaperKind.Static;
+    public WallpaperKind ActiveWallpaperKind { get; set; } = WallpaperKind.Web;
     public string? ActiveInteractivePresetId { get; set; }
     public string? ActiveDynamicSceneId { get; set; }
-    public string? ActiveWebWallpaperId { get; set; }
+    public string? ActiveWebWallpaperId { get; set; } = "preset_project_wall";
     public double InteractiveSpeed { get; set; } = 1.0;
     public double InteractiveIntensity { get; set; } = 1.0;
     public string InteractiveAccentHex { get; set; } = "#2563EB";
     public bool InteractiveCursorReactive { get; set; } = true;
     public GameDifficulty InteractiveDifficulty { get; set; } = GameDifficulty.Normal;
+    public int InteractiveStyleIndex { get; set; } = 0;
     public int ActiveMonitorIndex { get; set; } = -1;
     public DateTimeOffset? LastModifiedUtc { get; set; }
     public Dictionary<int, string> PerMonitorStaticWallpapers { get; set; } = [];

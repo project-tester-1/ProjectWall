@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Samurai Horizon Clock</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #07090D;
+      font-family: 'Segoe UI Light', 'Bahnschrift Light', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #F0F4F8;
+    }
+    #scene-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+    #clock-container {
+      pointer-events: none;
+      position: absolute;
+      top: 10.5vh;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      z-index: 10;
+      transition: opacity 0.5s ease;
+    }
+    .clock-shadow {
+      text-shadow:
+        0 2px 18px rgba(0, 0, 0, 0.72),
+        0 0 28px rgba(190, 215, 240, 0.22);
+    }
+    #clock-day {
+      font-size: clamp(1.75rem, 4.2vw, 3.35rem);
+      font-weight: 300;
+      letter-spacing: 0.52em;
+      padding-left: 0.52em;
+      color: rgba(255, 255, 255, 0.95);
+      text-transform: uppercase;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    #clock-date {
+      margin-top: 0.75rem;
+      font-size: clamp(0.68rem, 1.05vw, 0.92rem);
+      font-weight: 300;
+      letter-spacing: 0.28em;
+      padding-left: 0.28em;
+      color: rgba(226, 232, 240, 0.80);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    #clock-time {
+      margin-top: 0.5rem;
+      font-size: clamp(1.4rem, 2.6vw, 2.2rem);
+      font-weight: 200;
+      letter-spacing: 0.22em;
+      padding-left: 0.22em;
+      color: rgba(255, 255, 255, 0.95);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #settings-toggle {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 30;
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.48);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    #settings-toggle:hover {
+      background: rgba(0, 0, 0, 0.58);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: rgba(255, 255, 255, 0.92);
+    }
+    #settings-icon {
+      width: 16px;
+      height: 16px;
+      transition: transform 0.5s ease;
+    }
+    .settings-panel {
+      position: fixed;
+      bottom: 64px;
+      left: 20px;
+      z-index: 30;
+      width: 256px;
+      padding: 16px;
+      border-radius: 12px;
+      font-size: 12px;
+      color: #e2e8f0;
+      background: rgba(9, 12, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .settings-hidden {
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+    .panel-title {
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.82);
+      font-weight: 500;
+    }
+    .panel-hint {
+      font-size: 9px;
+      color: rgba(255, 255, 255, 0.42);
+      letter-spacing: 0.08em;
+    }
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.78);
+    }
+    .clock-switch {
+      width: 40px;
+      height: 20px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.25);
+      border: none;
+      position: relative;
+      transition: background-color 0.2s ease;
+      cursor: pointer;
+    }
+    .clock-switch-dot {
+      display: block;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      position: absolute;
+      top: 3px;
+      left: 22px;
+      transition: left 0.2s ease;
+    }
+    .mood-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .mood-btn {
+      padding: 6px 0;
+      border-radius: 6px;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.62);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .mood-btn.active {
+      border-color: rgba(255, 255, 255, 0.42);
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+    }
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    input[type="range"].ink-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].ink-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #F4F7FB;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].ink-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+
+  <div id="clock-container">
+    <div id="clock-day" class="clock-shadow">SUNDAY</div>
+    <div id="clock-date" class="clock-shadow">27 DECEMBER, 2026</div>
+    <div id="clock-time" class="clock-shadow">12:00</div>
+  </div>
+
+  <button id="settings-toggle" type="button" aria-label="Wallpaper Settings">
+    <svg id="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+  </button>
+
+  <div id="settings-panel" class="settings-panel settings-hidden">
+    <div class="panel-head">
+      <span class="panel-title">Atmosphere</span>
+      <span class="panel-hint">CLICK FOR GUST</span>
+    </div>
+
+    <div class="row-between">
+      <span>Show Clock</span>
+      <button id="toggle-clock" type="button" class="clock-switch" aria-label="Show Clock">
+        <span id="toggle-clock-dot" class="clock-switch-dot"></span>
+      </button>
+    </div>
+
+    <div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.78);">Color Mood</div>
+      <div class="mood-grid">
+        <button type="button" data-mood="ink" class="mood-btn active">Ink</button>
+        <button type="button" data-mood="blue" class="mood-btn">Blue</button>
+        <button type="button" data-mood="ember" class="mood-btn">Ember</button>
+      </div>
+    </div>
+
+    <div class="slider-group">
+      <div class="row-between">
+        <span>Snow Density</span>
+        <span id="snow-val" style="color:rgba(255,255,255,0.52);font-variant-numeric:tabular-nums;">100%</span>
+      </div>
+      <input id="snow-slider" type="range" min="0.2" max="2.0" step="0.1" value="1.0" class="ink-slider">
+    </div>
+
+    <div class="slider-group">
+      <div class="row-between">
+        <span>Wind Strength</span>
+        <span id="wind-val" style="color:rgba(255,255,255,0.52);font-variant-numeric:tabular-nums;">1.0x</span>
+      </div>
+      <input id="wind-slider" type="range" min="0.2" max="2.4" step="0.1" value="1.0" class="ink-slider">
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const dayEl = document.getElementById('clock-day');
+      const dateEl = document.getElementById('clock-date');
+      const timeEl = document.getElementById('clock-time');
+      const clockContainer = document.getElementById('clock-container');
+      const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+      const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+
+      function updateClock() {
+        const now = new Date();
+        dayEl.textContent = DAYS[now.getDay()];
+        dateEl.textContent = `${now.getDate()} ${MONTHS[now.getMonth()]}, ${now.getFullYear()}`;
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        timeEl.textContent = `${hh}:${mm}`;
+      }
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      const canvas = document.getElementById('scene-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const MOODS = {
+        ink: {
+          skyTop: '#07090D', skyMid: '#0F141C', skyLow: '#1A222E',
+          moonCore: 'rgba(232, 240, 248, 0.30)', moonMid: 'rgba(155, 178, 204, 0.14)', moonOuter: 'rgba(20, 28, 38, 0)',
+          mtnFar: '#1E2631', mtnMid1: '#151B23', mtnMid2: '#0E1218', mtnNear: '#090C10', peakDark: '#05070A',
+          rimColor: 'rgba(205, 224, 242, 0.38)', mistTint: [195, 210, 225], emberColor: [215, 228, 240], snowTint: [238, 244, 252]
+        },
+        blue: {
+          skyTop: '#040812', skyMid: '#0A1628', skyLow: '#152B46',
+          moonCore: 'rgba(180, 225, 255, 0.36)', moonMid: 'rgba(85, 155, 225, 0.18)', moonOuter: 'rgba(10, 24, 48, 0)',
+          mtnFar: '#162A42', mtnMid1: '#0F1E31', mtnMid2: '#0A1422', mtnNear: '#060D16', peakDark: '#03060B',
+          rimColor: 'rgba(145, 210, 255, 0.45)', mistTint: [130, 185, 235], emberColor: [155, 215, 255], snowTint: [220, 240, 255]
+        },
+        ember: {
+          skyTop: '#0B0607', skyMid: '#1C0E10', skyLow: '#2E1616',
+          moonCore: 'rgba(255, 195, 165, 0.30)', moonMid: 'rgba(195, 82, 55, 0.16)', moonOuter: 'rgba(38, 12, 10, 0)',
+          mtnFar: '#2A181A', mtnMid1: '#1E1113', mtnMid2: '#140B0C', mtnNear: '#0C0708', peakDark: '#060304',
+          rimColor: 'rgba(255, 168, 130, 0.42)', mistTint: [215, 130, 110], emberColor: [255, 135, 70], snowTint: [248, 228, 218]
+        }
+      };
+
+      const state = {
+        moodKey: 'ink',
+        showClock: true,
+        snowDensity: 1.0,
+        windBase: 1.0,
+        speedMul: 1.0,
+        intensityMul: 1.0,
+        cursorReactive: true,
+        gust: 0.0,
+        mouseX: 0,
+        mouseY: 0,
+        smoothMouseX: 0,
+        smoothMouseY: 0,
+        time: 0
+      };
+
+      window.__pwInteractive = (speed, intensity, cursorReactive) => {
+        state.speedMul = Math.max(0.2, Math.min(2.5, Number(speed) || 1.0));
+        state.intensityMul = Math.max(0.2, Math.min(2.0, Number(intensity) || 1.0));
+        state.cursorReactive = Boolean(cursorReactive);
+        clockContainer.style.opacity = state.showClock ? String(Math.min(1, 0.65 + state.intensityMul * 0.35)) : '0';
+      };
+
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 160;
+      grainCanvas.height = 160;
+      const gCtx = grainCanvas.getContext('2d');
+      const gImg = gCtx.createImageData(160, 160);
+      for (let i = 0; i < gImg.data.length; i += 4) {
+        const v = 128 + (Math.random() - 0.5) * 90;
+        gImg.data[i] = v;
+        gImg.data[i + 1] = v;
+        gImg.data[i + 2] = v;
+        gImg.data[i + 3] = 13;
+      }
+      gCtx.putImageData(gImg, 0, 0);
+      let grainPattern = null;
+
+      function hashNoise(x, seed) {
+        return Math.sin(x * 1.0 + seed) * 0.5 +
+          Math.sin(x * 2.3 + seed * 1.7) * 0.25 +
+          Math.sin(x * 5.1 + seed * 3.1) * 0.14 +
+          Math.sin(x * 11.7 + seed * 0.9) * 0.07 +
+          Math.sin(x * 23.0 + seed * 4.3) * 0.04;
+      }
+
+      function buildRidge(samples, baseY, ampY, seed, profileFn) {
+        const pts = [];
+        for (let i = 0; i <= samples; i++) {
+          const t = i / samples;
+          const xNorm = -0.14 + t * 1.28;
+          const n = hashNoise(t * 9.0, seed);
+          const p = profileFn ? profileFn(xNorm) : 0;
+          pts.push({ x: xNorm, y: baseY + p + n * ampY });
+        }
+        return pts;
+      }
+
+      const ridgeFar = buildRidge(120, 0.50, 0.085, 1.2, (x) => -Math.abs(x - 0.5) * 0.12 + 0.04);
+      const ridgeMid1 = buildRidge(120, 0.56, 0.095, 4.7, (x) => -Math.sin(x * Math.PI) * 0.06 + Math.cos((x - 0.2) * 5.0) * 0.025);
+      const ridgeMid2 = buildRidge(120, 0.65, 0.08, 8.3, (x) => {
+        const rightHill = Math.exp(-Math.pow((x - 0.86) / 0.26, 2)) * -0.22;
+        const leftDip = Math.exp(-Math.pow((x - 0.25) / 0.25, 2)) * 0.05;
+        return rightHill + leftDip;
+      });
+      const ridgeNearLeft = buildRidge(100, 0.77, 0.045, 13.5, (x) => {
+        const mound = Math.exp(-Math.pow((x - 0.12) / 0.22, 2)) * -0.18;
+        return mound + (x > 0.38 ? (x - 0.38) * 0.45 : 0);
+      });
+
+      const centralPeakPts = [
+        { x: 0.18, y: 1.08 }, { x: 0.26, y: 0.90 }, { x: 0.32, y: 0.78 }, { x: 0.355, y: 0.72 },
+        { x: 0.39, y: 0.67 }, { x: 0.42, y: 0.635 }, { x: 0.448, y: 0.618 }, { x: 0.476, y: 0.605 },
+        { x: 0.502, y: 0.601 }, { x: 0.528, y: 0.604 }, { x: 0.558, y: 0.616 }, { x: 0.592, y: 0.648 },
+        { x: 0.625, y: 0.695 }, { x: 0.665, y: 0.775 }, { x: 0.73, y: 0.91 }, { x: 0.80, y: 1.08 }
+      ];
+
+      const mistBanks = [];
+      for (let i = 0; i < 16; i++) {
+        mistBanks.push({
+          x: Math.random() * 1.4 - 0.2,
+          y: 0.42 + (i % 4) * 0.105 + Math.random() * 0.04,
+          rx: 0.22 + Math.random() * 0.24,
+          ry: 0.055 + Math.random() * 0.065,
+          speed: 0.008 + Math.random() * 0.014,
+          alpha: 0.045 + Math.random() * 0.055,
+          layer: i % 3
+        });
+      }
+
+      const MAX_SNOW = 240;
+      const snowflakes = [];
+      function createFlake(randomY) {
+        const depthRoll = Math.random();
+        let layer = 0;
+        if (depthRoll > 0.90) layer = 2;
+        else if (depthRoll > 0.52) layer = 1;
+        const radius = layer === 0 ? 0.6 + Math.random() * 1.0 : layer === 1 ? 1.3 + Math.random() * 1.6 : 3.4 + Math.random() * 5.2;
+        return {
+          x: Math.random() * 1.2 - 0.1,
+          y: randomY ? Math.random() : -0.05 - Math.random() * 0.1,
+          r: radius,
+          layer,
+          speedY: layer === 0 ? 0.025 + Math.random() * 0.025 : layer === 1 ? 0.055 + Math.random() * 0.045 : 0.11 + Math.random() * 0.08,
+          swayAmp: 0.01 + Math.random() * 0.025,
+          swayFreq: 0.6 + Math.random() * 1.2,
+          phase: Math.random() * Math.PI * 2,
+          alpha: layer === 0 ? 0.25 + Math.random() * 0.3 : layer === 1 ? 0.45 + Math.random() * 0.38 : 0.14 + Math.random() * 0.20
+        };
+      }
+      for (let i = 0; i < MAX_SNOW; i++) snowflakes.push(createFlake(true));
+
+      const wisps = [];
+      for (let i = 0; i < 24; i++) {
+        wisps.push({
+          x: 0.42 + Math.random() * 0.18,
+          y: 0.58 + Math.random() * 0.22,
+          vy: 0.012 + Math.random() * 0.02,
+          vx: (Math.random() - 0.3) * 0.01,
+          r: 1.0 + Math.random() * 2.2,
+          alpha: Math.random() * 0.45,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      function resize() {
+        width = Math.max(1, window.innerWidth);
+        height = Math.max(1, window.innerHeight);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function handlePointerMove(clientX, clientY) {
+        if (!state.cursorReactive) return;
+        state.mouseX = (clientX / width) * 2 - 1;
+        state.mouseY = (clientY / height) * 2 - 1;
+      }
+      window.addEventListener('mousemove', (e) => handlePointerMove(e.clientX, e.clientY));
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length > 0) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+
+      canvas.addEventListener('click', () => {
+        state.gust = Math.min(2.8, state.gust + 1.85);
+      });
+
+      const settingsToggle = document.getElementById('settings-toggle');
+      const settingsPanel = document.getElementById('settings-panel');
+      const settingsIcon = document.getElementById('settings-icon');
+      let settingsOpen = false;
+      settingsToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        settingsOpen = !settingsOpen;
+        settingsPanel.classList.toggle('settings-hidden', !settingsOpen);
+        settingsIcon.style.transform = settingsOpen ? 'rotate(90deg)' : 'rotate(0deg)';
+      });
+
+      const toggleClockBtn = document.getElementById('toggle-clock');
+      const toggleClockDot = document.getElementById('toggle-clock-dot');
+      toggleClockBtn.addEventListener('click', () => {
+        state.showClock = !state.showClock;
+        clockContainer.style.opacity = state.showClock ? '1' : '0';
+        toggleClockBtn.style.background = state.showClock ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.10)';
+        toggleClockDot.style.left = state.showClock ? '22px' : '3px';
+      });
+
+      const moodBtns = document.querySelectorAll('.mood-btn');
+      moodBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.moodKey = btn.getAttribute('data-mood');
+          moodBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      const snowSlider = document.getElementById('snow-slider');
+      const snowVal = document.getElementById('snow-val');
+      snowSlider.addEventListener('input', (e) => {
+        state.snowDensity = parseFloat(e.target.value);
+        snowVal.textContent = Math.round(state.snowDensity * 100) + '%';
+      });
+
+      const windSlider = document.getElementById('wind-slider');
+      const windVal = document.getElementById('wind-val');
+      windSlider.addEventListener('input', (e) => {
+        state.windBase = parseFloat(e.target.value);
+        windVal.textContent = state.windBase.toFixed(1) + 'x';
+      });
+
+      function drawRidge(pts, fillColor, offsetX, offsetY, rimColor) {
+        ctx.beginPath();
+        pts.forEach((pt, i) => {
+          const x = pt.x * width + offsetX;
+          const y = pt.y * height + offsetY;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.lineTo(width * 1.25 + offsetX, height * 1.2);
+        ctx.lineTo(-width * 0.25 + offsetX, height * 1.2);
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+
+        if (rimColor) {
+          ctx.beginPath();
+          pts.forEach((pt, i) => {
+            const x = pt.x * width + offsetX;
+            const y = pt.y * height + offsetY;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.strokeStyle = rimColor;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        }
+      }
+
+      function drawMistLayer(layerIdx, tint, offsetX, offsetY) {
+        for (let i = 0; i < mistBanks.length; i++) {
+          const m = mistBanks[i];
+          if (m.layer !== layerIdx) continue;
+          const cx = m.x * width + offsetX;
+          const cy = m.y * height + offsetY;
+          const rx = m.rx * width;
+          const ry = m.ry * height;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(1, ry / rx);
+          const grad = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
+          const a0 = Math.min(0.45, m.alpha * state.intensityMul);
+          grad.addColorStop(0, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${a0})`);
+          grad.addColorStop(0.55, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${a0 * 0.42})`);
+          grad.addColorStop(1, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawPineTree(baseX, baseY, scale, sway, darkColor, rimColor) {
+        ctx.save();
+        ctx.translate(baseX, baseY);
+
+        function drawNeedlePad(cx, cy, w, h, tilt, swayFactor) {
+          const sx = sway * swayFactor * 14;
+          ctx.save();
+          ctx.translate(cx + sx, cy);
+          ctx.rotate(tilt + sway * swayFactor * 0.04);
+          ctx.fillStyle = rimColor;
+          ctx.beginPath();
+          ctx.ellipse(w * 0.04, -h * 0.14, w * 0.88, h * 0.55, 0, Math.PI, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = darkColor;
+          const puffs = 7;
+          for (let i = 0; i < puffs; i++) {
+            const t = (i / (puffs - 1)) - 0.5;
+            const px = t * w * 1.38;
+            const py = Math.abs(t) * h * 0.35 - Math.sin((t + 0.5) * Math.PI) * h * 0.25;
+            const prx = w * (0.26 + 0.14 * Math.cos(t * Math.PI));
+            const pry = h * (0.34 + 0.20 * Math.cos(t * Math.PI));
+            ctx.beginPath();
+            ctx.ellipse(px, py, prx, pry, t * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.strokeStyle = darkColor;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const trunkTopX = 18 * scale + sway * 5;
+        const trunkTopY = -215 * scale;
+
+        ctx.lineWidth = 11 * scale;
+        ctx.beginPath();
+        ctx.moveTo(0, 12 * scale);
+        ctx.bezierCurveTo(-18 * scale, -55 * scale, 22 * scale, -110 * scale, 8 * scale + sway * 2, -160 * scale);
+        ctx.stroke();
+
+        ctx.lineWidth = 6.5 * scale;
+        ctx.beginPath();
+        ctx.moveTo(8 * scale + sway * 2, -155 * scale);
+        ctx.quadraticCurveTo(-4 * scale + sway * 3, -185 * scale, trunkTopX, trunkTopY);
+        ctx.stroke();
+
+        const branches = [
+          { mx: -2 * scale, my: -75 * scale, ex: -82 * scale, ey: -84 * scale, w: 4.5 * scale, sf: 0.45 },
+          { mx: 10 * scale, my: -102 * scale, ex: 92 * scale, ey: -108 * scale, w: 4.2 * scale, sf: 0.58 },
+          { mx: 6 * scale, my: -138 * scale, ex: -98 * scale, ey: -146 * scale, w: 3.8 * scale, sf: 0.72 },
+          { mx: 10 * scale, my: -162 * scale, ex: 74 * scale, ey: -172 * scale, w: 3.4 * scale, sf: 0.85 },
+          { mx: 12 * scale, my: -188 * scale, ex: -48 * scale, ey: -198 * scale, w: 2.8 * scale, sf: 0.95 }
+        ];
+        branches.forEach((b) => {
+          const ex = b.ex + sway * b.sf * 12;
+          ctx.lineWidth = b.w;
+          ctx.beginPath();
+          ctx.moveTo(b.mx, b.my);
+          ctx.quadraticCurveTo((b.mx + ex) * 0.5, b.my - 10 * scale, ex, b.ey);
+          ctx.stroke();
+        });
+
+        drawNeedlePad(-78 * scale, -92 * scale, 52 * scale, 16 * scale, -0.06, 0.45);
+        drawNeedlePad(88 * scale, -116 * scale, 58 * scale, 17 * scale, 0.05, 0.58);
+        drawNeedlePad(-92 * scale, -154 * scale, 64 * scale, 18 * scale, -0.05, 0.72);
+        drawNeedlePad(68 * scale, -180 * scale, 48 * scale, 15 * scale, 0.06, 0.85);
+        drawNeedlePad(-42 * scale, -206 * scale, 42 * scale, 14 * scale, -0.04, 0.95);
+        drawNeedlePad(trunkTopX + 2 * scale, trunkTopY - 6 * scale, 44 * scale, 15 * scale, 0.0, 1.0);
+        ctx.restore();
+      }
+
+      function drawRonin(footX, footY, scale, t, windTotal, darkColor, rimColor) {
+        ctx.save();
+        ctx.translate(footX, footY);
+        ctx.scale(scale, scale);
+
+        const breathe = Math.sin(t * 1.4) * 0.8;
+
+        const scarfLen = 78;
+        const segs = 12;
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const p = i / segs;
+          const x = 4 + p * scarfLen * (0.7 + Math.min(0.85, windTotal * 0.35));
+          const wave = Math.sin(t * (4.2 + windTotal * 2.2) - p * 5.2) * (3 + p * (7 + windTotal * 3.5));
+          const y = -68 + breathe + p * 8 + wave;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        for (let i = segs; i >= 0; i--) {
+          const p = i / segs;
+          const x = 4 + p * scarfLen * (0.7 + Math.min(0.85, windTotal * 0.35));
+          const wave = Math.sin(t * (4.2 + windTotal * 2.2) - p * 5.2) * (3 + p * (7 + windTotal * 3.5));
+          const thickness = (1 - p * 0.72) * 7.5;
+          const y = -68 + breathe + p * 8 + wave + thickness;
+          ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = darkColor;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(6, -34 + breathe);
+        for (let i = 1; i <= 8; i++) {
+          const p = i / 8;
+          const x = 6 + p * 34 * (0.65 + Math.min(0.7, windTotal * 0.28));
+          const y = -34 + breathe + p * 26 + Math.sin(t * 3.6 - p * 4.0) * (2.5 + p * 4.5);
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(14, -4);
+        ctx.closePath();
+        ctx.fillStyle = darkColor;
+        ctx.fill();
+
+        ctx.strokeStyle = darkColor;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-22, -46 + breathe);
+        ctx.lineTo(30, -18 + breathe * 0.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = rimColor;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(-20, -47 + breathe);
+        ctx.lineTo(28, -20 + breathe * 0.5);
+        ctx.stroke();
+
+        ctx.fillStyle = darkColor;
+        ctx.beginPath();
+        ctx.moveTo(-9, -36 + breathe);
+        ctx.lineTo(-14, 2);
+        ctx.lineTo(-5, 2);
+        ctx.lineTo(-1, -18);
+        ctx.lineTo(5, 2);
+        ctx.lineTo(14, 2);
+        ctx.lineTo(11, -36 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(-6, -70 + breathe);
+        ctx.quadraticCurveTo(-18, -56 + breathe, -16, -24 + breathe * 0.5);
+        ctx.lineTo(-8, -18 + breathe * 0.5);
+        ctx.lineTo(12, -20 + breathe * 0.5);
+        ctx.quadraticCurveTo(18, -52 + breathe, 8, -70 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, -76 + breathe, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(-27, -75 + breathe);
+        ctx.quadraticCurveTo(-10, -86 + breathe, 0, -93 + breathe);
+        ctx.quadraticCurveTo(10, -86 + breathe, 27, -75 + breathe);
+        ctx.quadraticCurveTo(0, -72 + breathe, -27, -75 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = rimColor;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(-26, -75.5 + breathe);
+        ctx.quadraticCurveTo(-10, -86.2 + breathe, 0, -93 + breathe);
+        ctx.quadraticCurveTo(10, -86.2 + breathe, 26, -75.5 + breathe);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) / 1000, 0.05) * state.speedMul;
+        lastTime = now;
+        state.time += dt;
+
+        const targetMX = state.cursorReactive ? state.mouseX : 0;
+        const targetMY = state.cursorReactive ? state.mouseY : 0;
+        state.smoothMouseX += (targetMX - state.smoothMouseX) * 0.045;
+        state.smoothMouseY += (targetMY - state.smoothMouseY) * 0.045;
+
+        state.gust = Math.max(0, state.gust - dt * 0.72);
+        const windTotal = state.windBase + state.gust;
+        const sway = Math.sin(state.time * (1.1 + windTotal * 0.25)) * (0.28 + state.gust * 0.26) + (windTotal * 0.22);
+        const mood = MOODS[state.moodKey];
+
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+        skyGrad.addColorStop(0.0, mood.skyTop);
+        skyGrad.addColorStop(0.45, mood.skyMid);
+        skyGrad.addColorStop(1.0, mood.skyLow);
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        const moonX = width * 0.50 - state.smoothMouseX * 8;
+        const moonY = height * 0.54 - state.smoothMouseY * 6;
+        const moonR = Math.max(width, height) * 0.44;
+        const moonGrad = ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, moonR);
+        moonGrad.addColorStop(0.0, mood.moonCore);
+        moonGrad.addColorStop(0.32, mood.moonMid);
+        moonGrad.addColorStop(1.0, mood.moonOuter);
+        ctx.fillStyle = moonGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        for (let i = 0; i < mistBanks.length; i++) {
+          const m = mistBanks[i];
+          m.x += (m.speed * (0.65 + windTotal * 0.35)) * dt;
+          if (m.x > 1.35) m.x = -0.35;
+        }
+
+        drawRidge(ridgeFar, mood.mtnFar, -state.smoothMouseX * 10, -state.smoothMouseY * 5, null);
+        drawMistLayer(0, mood.mistTint, -state.smoothMouseX * 14, -state.smoothMouseY * 6);
+
+        drawRidge(ridgeMid1, mood.mtnMid1, -state.smoothMouseX * 18, -state.smoothMouseY * 8, null);
+        drawMistLayer(1, mood.mistTint, -state.smoothMouseX * 22, -state.smoothMouseY * 10);
+
+        drawRidge(ridgeMid2, mood.mtnMid2, -state.smoothMouseX * 28, -state.smoothMouseY * 12, 'rgba(200,220,240,0.08)');
+        drawMistLayer(2, mood.mistTint, -state.smoothMouseX * 32, -state.smoothMouseY * 14);
+
+        const peakOffX = -state.smoothMouseX * 38;
+        const peakOffY = -state.smoothMouseY * 16;
+        drawRidge(centralPeakPts, mood.peakDark, peakOffX, peakOffY, mood.rimColor);
+
+        const roninScale = Math.max(0.85, Math.min(1.45, Math.min(width / 1280, height / 720) * 1.18));
+        const roninX = width * 0.502 + peakOffX;
+        const roninY = height * 0.602 + peakOffY;
+        drawRonin(roninX, roninY, roninScale, state.time, windTotal, mood.peakDark, mood.rimColor);
+
+        for (let i = 0; i < wisps.length; i++) {
+          const w = wisps[i];
+          w.y -= w.vy * dt;
+          w.x += (w.vx + windTotal * 0.014) * dt;
+          if (w.y < 0.36 || w.x > 0.78) {
+            w.x = 0.41 + Math.random() * 0.18;
+            w.y = 0.62 + Math.random() * 0.18;
+          }
+          const wx = w.x * width + peakOffX;
+          const wy = w.y * height + peakOffY;
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * 2.2 + w.phase);
+          const ec = mood.emberColor;
+          ctx.fillStyle = `rgba(${ec[0]}, ${ec[1]}, ${ec[2]}, ${w.alpha * pulse * 0.55})`;
+          ctx.beginPath();
+          ctx.arc(wx, wy, w.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const nearOffX = -state.smoothMouseX * 52;
+        const nearOffY = -state.smoothMouseY * 22;
+        drawRidge(ridgeNearLeft, mood.mtnNear, nearOffX, nearOffY, 'rgba(195,215,235,0.12)');
+
+        const pineScale = Math.max(0.75, Math.min(1.5, Math.min(width / 1280, height / 720) * 1.25));
+        drawPineTree(
+          width * 0.135 + nearOffX,
+          height * 0.615 + nearOffY,
+          pineScale,
+          sway,
+          mood.peakDark,
+          mood.rimColor
+        );
+
+        const activeCount = Math.min(MAX_SNOW, Math.floor(130 * state.snowDensity));
+        const sc = mood.snowTint;
+        for (let i = 0; i < activeCount; i++) {
+          const f = snowflakes[i];
+          f.y += f.speedY * (0.85 + windTotal * 0.15) * dt;
+          f.x += (0.018 * windTotal + Math.sin(state.time * f.swayFreq + f.phase) * f.swayAmp) * dt;
+          if (f.y > 1.08) Object.assign(f, createFlake(false));
+          if (f.x > 1.15) f.x = -0.1;
+          if (f.x < -0.15) f.x = 1.1;
+
+          const parallaxMult = f.layer === 0 ? 12 : f.layer === 1 ? 28 : 60;
+          const fx = f.x * width - state.smoothMouseX * parallaxMult;
+          const fy = f.y * height - state.smoothMouseY * (parallaxMult * 0.45);
+
+          if (f.layer === 2) {
+            const grad = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.r * 1.8);
+            grad.addColorStop(0, `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, ${f.alpha})`);
+            grad.addColorStop(1, `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(fx, fy, f.r * 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, ${f.alpha})`;
+            ctx.beginPath();
+            ctx.arc(fx, fy, f.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        if (grainPattern) {
+          ctx.fillStyle = grainPattern;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        const vigGrad = ctx.createRadialGradient(
+          width * 0.5, height * 0.5, Math.min(width, height) * 0.32,
+          width * 0.5, height * 0.5, Math.max(width, height) * 0.78
+        );
+        vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vigGrad.addColorStop(1, 'rgba(2, 4, 8, 0.62)');
+        ctx.fillStyle = vigGrad;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

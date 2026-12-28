@@ -287,10 +287,10 @@
   let manualMode = false, lastManualInput = 0;
   let score = 0, highScore = 0, wave = 1, lives = DIFF[difficulty].lives;
   let playerX = VW * 0.5, targetPlayerX = VW * 0.5, invulnTimer = 0, rapidTimer = 0, spreadTimer = 0;
-  let fireCooldown = 0, animFrame = 0, animTimer = 0;
+  let fireCooldown = 0, animFrame = 0, animTimer = 0, gameOverTimer = 0;
   let aliens = [], alienDir = 1, stepTimer = 0;
   let playerBullets = [], enemyBullets = [], crates = [], particles = [], bunkers = [];
-  let ufo = { active: false, x: 0, y: 34, vx: 65, state: 'idle', timer: 0, nextSpawn: 8 };
+  let ufo = { active: false, x: 0, y: 34, vx: 65, state: 'idle', timer: 0, nextSpawn: 8, hp: 3 };
   const keys = { left: false, right: false, fire: false };
 
   function initBunkers() {
@@ -327,9 +327,12 @@
     const cfg = DIFF[difficulty];
     if (resetRun) {
       score = 0; wave = 1; lives = cfg.lives;
-      rapidTimer = 0; spreadTimer = 0; invulnTimer = 0;
-      crates = []; playerBullets = []; enemyBullets = [];
-      ufo.active = false; ufo.nextSpawn = 7;
+      rapidTimer = 0; spreadTimer = 0; invulnTimer = 1.6;
+      fireCooldown = 0; gameOverTimer = 0;
+      crates = []; playerBullets = []; enemyBullets = []; particles = [];
+      keys.left = false; keys.right = false; keys.fire = false;
+      ufo.active = false; ufo.state = 'idle'; ufo.timer = 0; ufo.nextSpawn = 7;
+      playerX = VW * 0.5; targetPlayerX = VW * 0.5;
       initBunkers();
     }
     aliens = [];
@@ -355,6 +358,7 @@
 
   const modeBtn = document.getElementById('modeBtn');
   const audioBtn = document.getElementById('audioBtn');
+  const audioLbl = document.getElementById('audioLbl');
   const cfgBtn = document.getElementById('cfgBtn');
   const drawer = document.getElementById('drawer');
   const diffBtns = Array.from(document.querySelectorAll('.d-btn'));
@@ -375,7 +379,7 @@
   audioBtn.onclick = () => {
     ensureAudio();
     audioEnabled = !audioEnabled;
-    audioBtn.textContent = audioEnabled ? 'SFX: ON' : 'SFX: OFF';
+    if (audioLbl) audioLbl.textContent = audioEnabled ? 'ON' : 'OFF';
   };
   cfgBtn.onclick = () => { ensureAudio(); drawer.classList.toggle('open'); };
   for (const b of diffBtns) {
@@ -467,7 +471,7 @@
   }
 
   function hitPlayer() {
-    if (invulnTimer > 0) return;
+    if (invulnTimer > 0 || gameOverTimer > 0) return;
     const py = getFloorY();
     addBurst(playerX, py, '#38bdf8', 18);
     tone(140, 0.28, 'sawtooth', 0.06, 0.3);
@@ -478,19 +482,32 @@
         lives = DIFF[difficulty].lives;
         score = Math.max(0, score - 250);
       } else {
-        spawnWave(true);
+        lives = 0;
+        gameOverTimer = 1.6;
+        ufo.active = false;
+        ufo.state = 'idle';
+        playerBullets = [];
+        enemyBullets = [];
       }
     }
   }
 
   let lastT = performance.now();
   function loop(now) {
+    try {
     const dt = Math.min(0.035, Math.max(0.004, (now - lastT) / 1000));
     lastT = now;
     const cfg = DIFF[difficulty];
     const py = getFloorY();
 
     tickChiptune();
+
+    if (gameOverTimer > 0) {
+      gameOverTimer -= dt;
+      if (gameOverTimer <= 0) {
+        spawnWave(true);
+      }
+    }
 
     if (manualMode && now - lastManualInput > 20000) {
       manualMode = false;
@@ -505,6 +522,7 @@
     animTimer += dt;
     if (animTimer > 0.34) { animTimer = 0; animFrame ^= 1; }
 
+    if (gameOverTimer <= 0) {
     if (!manualMode) {
       let desiredX = playerX;
       let threatX = null, minDanger = 9999;
@@ -678,6 +696,7 @@
       highScore = Math.max(highScore, score);
       spawnWave(false);
     }
+    } // end if (gameOverTimer <= 0)
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -811,6 +830,19 @@
     ctx.fillText(`SCORE ${score}   HI ${highScore}   WAVE ${wave}   [${difficulty.toUpperCase()}]`, 12, 16);
     ctx.fillStyle = '#38bdf8';
     ctx.fillText(`LIVES ${lives}`, VW - 62, 16);
+
+    if (gameOverTimer > 0) {
+      ctx.fillStyle = 'rgba(11, 8, 22, 0.72)';
+      ctx.fillRect(VW * 0.25, VH * 0.40, VW * 0.50, 44);
+      ctx.strokeStyle = '#f43f5e';
+      ctx.strokeRect(VW * 0.25, VH * 0.40, VW * 0.50, 44);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 14px Consolas';
+      ctx.textAlign = 'center';
+      ctx.fillText('GAME OVER - RESTARTING', VW * 0.5, VH * 0.40 + 26);
+      ctx.textAlign = 'left';
+    }
+    } catch {}
 
     requestAnimationFrame(loop);
   }

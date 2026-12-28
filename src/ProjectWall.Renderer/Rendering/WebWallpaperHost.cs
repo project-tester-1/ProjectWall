@@ -17,13 +17,16 @@ internal sealed class WebWallpaperHost : IDisposable
     private readonly WebView2 _webView;
     private Task? _initTask;
     private int _loadGeneration;
+    private int _pauseGeneration;
     private int _hostSeq;
     private bool _initialized;
     private bool _isSuspended;
     private bool _disposed;
     private string? _mappedRootDir;
     private string? _activeVirtualHost;
+    private WebWallpaperEntry? _lastEntry;
     private nint _cachedRenderHwnd;
+    private (double Speed, double Intensity, bool CursorReactive)? _pendingInteractiveParams;
 
     public DesktopHostWindow HostWindow => _hostWindow;
 
@@ -45,8 +48,18 @@ internal sealed class WebWallpaperHost : IDisposable
         if (_disposed)
             return;
 
+        _lastEntry = entry;
         var gen = ++_loadGeneration;
-        await EnsureInitializedAsync();
+        try
+        {
+            await EnsureInitializedAsync();
+        }
+        catch
+        {
+            _initTask = null;
+            return;
+        }
+
         if (_disposed || _webView.CoreWebView2 is null || gen != _loadGeneration)
             return;
 
@@ -65,14 +78,7 @@ internal sealed class WebWallpaperHost : IDisposable
         }
 
         _cachedRenderHwnd = nint.Zero;
-        if (_isSuspended)
-        {
-            _webView.Visible = false;
-        }
-        else
-        {
-            _webView.Visible = true;
-        }
+        _webView.Visible = !_isSuspended;
 
         var rel = entry.EntryFile.TrimStart('/');
         core.Navigate($"https://{_activeVirtualHost}/{rel}");
@@ -95,6 +101,7 @@ internal sealed class WebWallpaperHost : IDisposable
             return;
 
         _isSuspended = paused;
+        var pauseGen = ++_pauseGeneration;
         if (!_initialized || _webView.CoreWebView2 is null)
             return;
 
@@ -108,11 +115,17 @@ internal sealed class WebWallpaperHost : IDisposable
             catch
             {
             }
+
+            // If resumed while TrySuspendAsync was in flight, reload so WebView2 never stays stuck suspended.
+            if (!_disposed && !_isSuspended && pauseGen != _pauseGeneration && _lastEntry is not null)
+                await LoadAsync(_lastEntry);
         }
         else
         {
             _webView.Visible = true;
             _cachedRenderHwnd = nint.Zero;
+            if (_webView.CoreWebView2.IsSuspended && _lastEntry is not null)
+                await LoadAsync(_lastEntry);
         }
     }
 
@@ -159,11 +172,55 @@ internal sealed class WebWallpaperHost : IDisposable
         return _initTask ??= InitializeCoreAsync();
     }
 
+    public async Task SetInteractiveParamsAsync(double speed, double intensity, bool cursorReactive)
+    {
+        _pendingInteractiveParams = (speed, intensity, cursorReactive);
+        if (_disposed || !_initialized || _isSuspended || _webView.CoreWebView2 is null)
+            return;
+
+        try
+        {
+            var script = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"window.__pwInteractive && window.__pwInteractive({speed:F2},{intensity:F2},{(cursorReactive ? "true" : "false")});");
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+        }
+    }
+
+    public async Task UpdateSystemTelemetryAsync(
+        double cpuPercent,
+        double gpuPercent,
+        double ramPercent,
+        double ramUsedGb,
+        double ramTotalGb,
+        string networkType)
+    {
+        if (_disposed || !_initialized || _isSuspended || _webView.CoreWebView2 is null)
+            return;
+
+        try
+        {
+            var netJson = System.Text.Json.JsonSerializer.Serialize(networkType);
+            var script = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"window.__pwTelemetry && window.__pwTelemetry({cpuPercent:F1},{gpuPercent:F1},{ramPercent:F1},{ramUsedGb:F1},{ramTotalGb:F1},{netJson});");
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+        }
+    }
+
     private async Task InitializeCoreAsync()
     {
+        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
         var env = await CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
-            userDataFolder: _paths.WebView2ProfileDir);
+            userDataFolder: _paths.WebView2ProfileDir,
+            options: options);
         await _webView.EnsureCoreWebView2Async(env);
         if (_disposed || _webView.CoreWebView2 is null)
             return;
@@ -179,9 +236,35 @@ internal sealed class WebWallpaperHost : IDisposable
         core.Settings.IsPasswordAutosaveEnabled = false;
 
         core.NewWindowRequested += OnNewWindowRequested;
+        core.NavigationCompleted += OnNavigationCompleted;
+        core.ProcessFailed += OnProcessFailed;
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnWebResourceRequested;
         _initialized = true;
+    }
+
+    private async void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        if (_disposed || _lastEntry is null)
+            return;
+
+        try
+        {
+            await Task.Delay(250);
+            if (!_disposed && _lastEntry is not null)
+                await LoadAsync(_lastEntry);
+        }
+        catch
+        {
+        }
+    }
+
+    private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess || _pendingInteractiveParams is not { } p)
+            return;
+
+        await SetInteractiveParamsAsync(p.Speed, p.Intensity, p.CursorReactive);
     }
 
     private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -214,14 +297,38 @@ internal sealed class WebWallpaperHost : IDisposable
             return;
         _disposed = true;
 
-        if (_webView.CoreWebView2 is not null)
+        try
         {
-            _webView.CoreWebView2.NewWindowRequested -= OnNewWindowRequested;
-            _webView.CoreWebView2.WebResourceRequested -= OnWebResourceRequested;
+            var core = _webView.IsDisposed ? null : _webView.CoreWebView2;
+            if (core is not null)
+            {
+                core.NewWindowRequested -= OnNewWindowRequested;
+                core.NavigationCompleted -= OnNavigationCompleted;
+                core.ProcessFailed -= OnProcessFailed;
+                core.WebResourceRequested -= OnWebResourceRequested;
+            }
+        }
+        catch
+        {
         }
 
-        _hostWindow.Controls.Remove(_webView);
-        _webView.Dispose();
+        try
+        {
+            if (!_hostWindow.IsDisposed && _hostWindow.Controls.Contains(_webView))
+                _hostWindow.Controls.Remove(_webView);
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            if (!_webView.IsDisposed)
+                _webView.Dispose();
+        }
+        catch
+        {
+        }
     }
 
     private delegate bool EnumChildProc(nint hwnd, nint lParam);

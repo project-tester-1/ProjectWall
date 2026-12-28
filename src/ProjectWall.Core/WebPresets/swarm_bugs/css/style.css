@@ -27,22 +27,26 @@ canvas#c {
 }
 
 .toggle-btn {
-  background: rgba(10, 14, 22, 0.76);
-  color: #cbd5e1;
-  border: 1px solid rgba(100, 116, 139, 0.45);
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 11px;
-  font-weight: 600;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 16, 26, 0.90);
+  color: #f8fafc;
+  border: 1px solid rgba(102, 187, 255, 0.55);
+  border-radius: 9px;
   cursor: pointer;
-  opacity: 0.28;
-  transition: opacity 0.2s ease, border-color 0.2s ease;
+  opacity: 0.90;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
 }
 
 .toggle-btn:hover {
   opacity: 1;
   border-color: #6bf;
   color: #ffffff;
+  transform: scale(1.05);
 }
 
 .panel {

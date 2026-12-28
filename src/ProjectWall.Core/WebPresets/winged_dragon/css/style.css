@@ -1,13 +1,28 @@
-html, body {
-  position: absolute;
+* {
   margin: 0;
   padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  position: absolute;
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: #000000;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   touch-action: none;
-  user-select: none;
+}
+
+canvas#fxCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
 }
 
 svg#stage {
@@ -15,6 +30,219 @@ svg#stage {
   inset: 0;
   width: 100%;
   height: 100%;
-  background: #000000;
+  background: transparent;
   display: block;
+  cursor: crosshair;
+}
+
+.hint {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(203, 213, 225, 0.56);
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+  text-align: center;
+  padding: 0 16px;
+}
+
+.glass-panel {
+  background: rgba(12, 15, 24, 0.74);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 213, 225, 0.22);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+.toggle-btn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  padding: 10px;
+  border-radius: 9999px;
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.toggle-btn:hover {
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.toggle-btn:active {
+  transform: scale(0.95);
+}
+
+.settings-panel {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 40;
+  width: 256px;
+  border-radius: 16px;
+  padding: 16px;
+  color: #e2e8f0;
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.settings-panel.open {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel-header span {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #e2e8f0;
+}
+
+.section {
+  margin-bottom: 14px;
+}
+
+.section-sm {
+  margin-bottom: 12px;
+}
+
+.section-label {
+  display: block;
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.theme-btn {
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-btn:hover {
+  opacity: 1;
+  transform: scale(1.05);
+}
+
+.theme-btn.active {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #0c0f18, 0 0 0 4px #ffffff;
+}
+
+.slider-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.slider-label {
+  color: #94a3b8;
+}
+
+.slider-val {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(226, 232, 240, 0.75);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.toggle-label {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  border-radius: 9999px;
+  border: none;
+  background: #475569;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.switch.on {
+  background: #64748b;
+}
+
+.switch-knob {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: translateX(3px);
+  transition: transform 0.2s ease;
+}
+
+.switch.on .switch-knob {
+  transform: translateX(19px);
 }

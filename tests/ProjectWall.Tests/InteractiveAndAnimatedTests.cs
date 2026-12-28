@@ -135,14 +135,18 @@ public class InteractiveAndAnimatedTests : IDisposable
     }
 
     [Fact]
-    public void PresetCatalogReflectsRemovalsAndFourteenBuiltInWebPresets()
+    public void PresetCatalogReflectsRemovalsAndThirteenBuiltInWebPresets()
     {
-        Assert.Equal(7, InteractivePresets.All.Count);
+        Assert.Equal(5, InteractivePresets.All.Count);
         Assert.Null(InteractivePresets.FindById("quantum_vortex"));
+        Assert.Null(InteractivePresets.FindById("retro_arcade"));
+        Assert.Null(InteractivePresets.FindById("infinity_runner"));
         Assert.NotNull(InteractivePresets.FindById("liquid_aurora"));
         Assert.NotNull(InteractivePresets.FindById("constellation_pulse"));
+        Assert.Equal("Toward the Horizon", InteractivePresets.FindById("cyber_horizon")?.Name);
 
-        Assert.Equal(13, BuiltInWebPresets.All.Count);
+        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_project_wall");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_orbital_garden");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_origami_mesh");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_synth_pad");
@@ -151,48 +155,12 @@ public class InteractiveAndAnimatedTests : IDisposable
     }
 
     [Fact]
-    public void RetroArcadeStateSupportsDifficultyModesAndEnemyShots()
-    {
-        var easy = new RetroArcadeState();
-        var hard = new RetroArcadeState();
-        float easyBullets = 0, hardBullets = 0;
-
-        for (var step = 0; step < 180; step++)
-        {
-            var eOut = easy.Step(0.05f, 0.5f, 10f, 1.0f, true, GameDifficulty.Easy);
-            var hOut = hard.Step(0.05f, 0.5f, 10f, 1.0f, true, GameDifficulty.Hard);
-            Assert.False(float.IsNaN(eOut.X) || float.IsNaN(hOut.X));
-            Assert.InRange(eOut.X, 0.08f, 0.92f);
-            Assert.InRange(hOut.X, 0.08f, 0.92f);
-            if (easy.EnemyBulletPacked >= 0f) easyBullets++;
-            if (hard.EnemyBulletPacked >= 0f) hardBullets++;
-        }
-
-        Assert.Equal(0, easyBullets);
-        Assert.True(hardBullets > 0, "Hard difficulty should fire enemy laser bolts.");
-
-        // Large dt stability check
-        var clamped = hard.Step(0.25f, 0.99f, 0.01f, 1.0f, true, GameDifficulty.Hard);
-        Assert.InRange(clamped.X, 0.08f, 0.92f);
-
-        // Verify authoritative AlienSwayX stays bounded within [-0.07, 0.07] so Level + (0.5 + sway) never overflows level integer
-        Assert.InRange(hard.AlienSwayX, -0.07f, 0.07f);
-    }
-
-    [Fact]
-    public void RetroArcadeShaderUsesSynchronizedSwayAndValidBadgeGlyphs()
-    {
-        var retroHlsl = ShaderEffectPresenter.ShaderSources["retro_arcade"];
-        Assert.Contains("frac(ExtraParams.x) - 0.5", retroHlsl, StringComparison.Ordinal);
-        Assert.Contains("31207, 24429, 23533", retroHlsl, StringComparison.Ordinal);
-        Assert.DoesNotContain("float2(0.018, 0.022)", retroHlsl, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AllInteractiveShadersCompileAndQuantumVortexIsRemoved()
+    public void AllInteractiveShadersCompileAndRemovalsAreEnforced()
     {
         var sources = ShaderEffectPresenter.ShaderSources;
         Assert.False(sources.ContainsKey("quantum_vortex"));
+        Assert.False(sources.ContainsKey("retro_arcade"));
+        Assert.False(sources.ContainsKey("infinity_runner"));
         Assert.Equal(InteractivePresets.All.Count, sources.Count);
 
         var vs = Compiler.Compile(ShaderEffectPresenter.VertexShaderSource, "main", "FullscreenVS.hlsl", "vs_5_0");
@@ -207,54 +175,20 @@ public class InteractiveAndAnimatedTests : IDisposable
 
         // Constellation Pulse must anchor stars without shifting the whole sky with cursor parallax
         Assert.DoesNotContain("uv - par", sources["constellation_pulse"], StringComparison.Ordinal);
-        // Rebuilt Liquid Aurora must use glossy procedural liquid ribbons on OLED black without legacy aurora/tri2 code
+        // Liquid Aurora supports 6 fluid style indices on OLED black without legacy aurora/tri2 code
         Assert.DoesNotContain("tri2", sources["liquid_aurora"], StringComparison.Ordinal);
         Assert.DoesNotContain("sampleAuroraSky", sources["liquid_aurora"], StringComparison.Ordinal);
         Assert.Contains("evalLiquid", sources["liquid_aurora"], StringComparison.Ordinal);
-        // Rebuilt Cyber Horizon must use forward-moving golden cloud ocean and foreground mountain ridges
-        Assert.Contains("cloudOceanFbm", sources["cyber_horizon"], StringComparison.Ordinal);
+        Assert.Contains("styleIdx", sources["liquid_aurora"], StringComparison.Ordinal);
+        // Toward the Horizon uses ocean waves + sailing ship toward the sun
+        Assert.Contains("oceanWaveH", sources["cyber_horizon"], StringComparison.Ordinal);
         Assert.Contains("leftPeak", sources["cyber_horizon"], StringComparison.Ordinal);
         // Samurai Clock uses DateParams and vector glyph rendering
         Assert.Contains("DateParams", sources["minimal_clock_grid"], StringComparison.Ordinal);
         Assert.Contains("sampleGlyph", sources["minimal_clock_grid"], StringComparison.Ordinal);
-        // Infinity Runner uses DragonJoints zone descriptors and 10 zone variants
-        Assert.Contains("DragonJoints", sources["infinity_runner"], StringComparison.Ordinal);
-        // White Dragon uses skeletal wing fans
+        // Blue Lightning Dragon uses articulated wings and lightning bolts
         Assert.Contains("sampleWingFan", sources["white_dragon"], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void InfinityRunnerStateRampsSpeedAndRegeneratesTenZones()
-    {
-        var easy = new InfinityRunnerState();
-        var hard = new InfinityRunnerState();
-        Span<System.Numerics.Vector4> zones = stackalloc System.Numerics.Vector4[InfinityRunnerState.VisibleSegments];
-        var seenZones = new HashSet<int>();
-
-        float initialSpeed = 0f;
-        float finalSpeed = 0f;
-
-        for (var i = 0; i < 420; i++)
-        {
-            var eOut = easy.Step(0.05f, 0.35f, 1.0f, true, GameDifficulty.Easy, zones);
-            var hOut = hard.Step(0.05f, 0.65f, 1.0f, true, GameDifficulty.Hard, zones);
-            if (i == 0) initialSpeed = hOut.Z;
-            finalSpeed = hOut.Z;
-
-            Assert.False(float.IsNaN(eOut.X) || float.IsNaN(hOut.X));
-            Assert.InRange(eOut.X, -1.5f, 1.5f);
-            Assert.InRange(hOut.X, -1.5f, 1.5f);
-            for (var s = 0; s < InfinityRunnerState.VisibleSegments; s++)
-            {
-                var zType = (int)MathF.Round(zones[s].X);
-                Assert.InRange(zType, 0, InfinityRunnerState.ZoneVariantCount - 1);
-                seenZones.Add(zType);
-            }
-        }
-
-        Assert.True(finalSpeed > initialSpeed, "InfinityRunnerState speed should ramp progressively over distance.");
-        Assert.True(hard.CurrentSpeed > easy.CurrentSpeed, "Hard difficulty should run faster than Easy.");
-        Assert.Equal(InfinityRunnerState.ZoneVariantCount, seenZones.Count);
+        Assert.Contains("sampleLightningBolt", sources["white_dragon"], StringComparison.Ordinal);
     }
 
     public void Dispose()

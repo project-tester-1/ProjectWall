@@ -183,6 +183,12 @@ public static class IpcProtocol
                     error = "Interactive difficulty is invalid.";
                     return false;
                 }
+
+                if (effectUpdate.StyleIndex is < 0 or > 5)
+                {
+                    error = "Interactive style index must be between 0 and 5.";
+                    return false;
+                }
                 break;
 
             case IpcCommandType.ApplyDynamicScene:

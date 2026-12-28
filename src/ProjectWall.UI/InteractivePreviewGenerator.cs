@@ -13,7 +13,7 @@ internal static class InteractivePreviewGenerator
     public static string EnsurePreviewPng(string thumbnailsDir, string presetId)
     {
         Directory.CreateDirectory(thumbnailsDir);
-        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v3.png");
+        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v4.png");
         if (File.Exists(path))
             return path;
 
@@ -44,12 +44,6 @@ internal static class InteractivePreviewGenerator
                 break;
             case "minimal_clock_grid":
                 DrawMinimalClock(pixels);
-                break;
-            case "infinity_runner":
-                DrawInfinityRunner(pixels);
-                break;
-            case "retro_arcade":
-                DrawRetroArcade(pixels);
                 break;
             case "white_dragon":
                 DrawWhiteDragon(pixels);
@@ -91,7 +85,7 @@ internal static class InteractivePreviewGenerator
                 DrawSwarmBugs(pixels);
                 break;
             case "preset_void_invaders":
-                DrawRetroArcade(pixels);
+                DrawVoidInvaders(pixels);
                 break;
             default:
                 FillRect(pixels, 0, 0, Width, Height, 15, 23, 42);
@@ -218,40 +212,42 @@ internal static class InteractivePreviewGenerator
                 else
                 {
                     var depth = Math.Max((y - horizon) / (double)Height, 0.004);
-                    var z = 0.34 / depth;
+                    var z = 0.36 / depth;
                     var wx = (nx - 0.5) * (16.0 / 9.0) * z;
-                    var n1 = 0.5 + 0.5 * Math.Sin(wx * 2.4 + Math.Cos(z * 3.1)) * Math.Cos(z * 3.4);
-                    var sunPath = Math.Exp(-Math.Pow((nx - 0.46) * 2.8, 2.0));
-                    var lit = Math.Clamp(n1 * 0.72 + sunPath * 0.32, 0.0, 1.0);
-                    var haze = Math.Exp(-depth * 11.0);
+                    var wave = 0.5 + 0.5 * Math.Sin(z * 4.2 + Math.Cos(wx * 1.8));
+                    var sunPath = Math.Exp(-Math.Pow((nx - 0.48) / (0.045 + depth * 0.22), 2.0));
+                    var haze = Math.Exp(-depth * 13.0);
 
-                    rCol = (18.0 + lit * 228.0) * (1.0 - haze) + 252.0 * haze;
-                    gCol = (30.0 + lit * 142.0) * (1.0 - haze) + 190.0 * haze;
-                    bCol = (38.0 + lit * 64.0) * (1.0 - haze) + 106.0 * haze;
+                    rCol = (10.0 + wave * 24.0 + sunPath * 168.0) * (1.0 - haze) + 252.0 * haze;
+                    gCol = (28.0 + wave * 42.0 + sunPath * 124.0) * (1.0 - haze) + 190.0 * haze;
+                    bCol = (48.0 + wave * 54.0 + sunPath * 52.0) * (1.0 - haze) + 106.0 * haze;
                 }
 
-                // Diagonal flare bokeh discs
-                var b1 = Math.Sqrt(Math.Pow((nx - 0.492) * (16.0 / 9.0), 2.0) + Math.Pow(ny - 0.65, 2.0));
-                var b2 = Math.Sqrt(Math.Pow((nx - 0.504) * (16.0 / 9.0), 2.0) + Math.Pow(ny - 0.77, 2.0));
-                if (b1 < 0.018 || b2 < 0.032)
+                // Coral reef turquoise patch (left) & tropical island silhouette (right)
+                if (ny is > 0.56 and < 0.72 && nx is > 0.14 and < 0.30)
                 {
-                    var f = b1 < 0.018 ? 0.42 : 0.28;
-                    rCol += 255.0 * f;
-                    gCol += 148.0 * f;
-                    bCol += 62.0 * f;
+                    rCol = rCol * 0.45 + 24.0;
+                    gCol = gCol * 0.45 + 150.0;
+                    bCol = bCol * 0.45 + 155.0;
+                }
+                if (ny is > 0.46 and < 0.58 && nx is > 0.74 and < 0.90)
+                {
+                    rCol = 20.0;
+                    gCol = 24.0;
+                    bCol = 22.0;
                 }
 
-                // Dark foreground mountain silhouettes
-                var leftRidge = 1.04 - 0.31 * Math.Exp(-Math.Pow((nx - 0.14) / 0.17, 2.0))
-                              - 0.12 * Math.Exp(-Math.Pow((nx + 0.01) / 0.13, 2.0))
-                              + 0.015 * Math.Sin(nx * 46.0);
-                var rightRidge = 1.05 - 0.21 * Math.Exp(-Math.Pow((nx - 0.85) / 0.14, 2.0))
-                               + 0.012 * Math.Cos(nx * 52.0);
-                if (ny > Math.Min(leftRidge, rightRidge))
+                // POV ship bow foredeck + white gunwale & railing at bottom center
+                if (ny > 0.72)
                 {
-                    rCol = 10.0;
-                    gCol = 10.0;
-                    bCol = 12.0;
+                    var halfW = (ny - 0.72) * 0.92;
+                    if (Math.Abs(nx - 0.5) < halfW)
+                    {
+                        var onEdge = Math.Abs(nx - 0.5) > halfW - 0.025;
+                        rCol = onEdge ? 195.0 : 34.0;
+                        gCol = onEdge ? 195.0 : 25.0;
+                        bCol = onEdge ? 205.0 : 22.0;
+                    }
                 }
 
                 SetPixel(p, x, y,
@@ -260,6 +256,11 @@ internal static class InteractivePreviewGenerator
                     (byte)Math.Clamp(bCol / (1.0 + bCol / 950.0), 0.0, 255.0));
             }
         }
+        // Bow pulpit railings
+        DrawLine(p, 120, 89, 98, 108, 225, 232, 240);
+        DrawLine(p, 120, 89, 142, 108, 225, 232, 240);
+        DrawLine(p, 98, 108, 68, 134, 225, 232, 240);
+        DrawLine(p, 142, 108, 172, 134, 225, 232, 240);
     }
 
     private static void DrawMinimalClock(byte[] p)
@@ -285,58 +286,33 @@ internal static class InteractivePreviewGenerator
             }
         }
 
-        // Windswept pine silhouette on left
-        DrawLine(p, 28, 128, 32, 62, 5, 5, 5);
-        DrawGlowDot(p, 28, 66, 13, 6, 6, 6);
-        DrawGlowDot(p, 16, 76, 11, 6, 6, 6);
-        DrawGlowDot(p, 42, 74, 10, 6, 6, 6);
+        // Windswept Japanese black pine silhouette on left
+        DrawLine(p, 32, 128, 34, 60, 5, 7, 10);
+        DrawLine(p, 34, 88, 12, 82, 5, 7, 10);
+        DrawLine(p, 34, 76, 56, 70, 5, 7, 10);
+        DrawGlowDot(p, 34, 58, 13, 6, 8, 12);
+        DrawGlowDot(p, 14, 80, 11, 6, 8, 12);
+        DrawGlowDot(p, 54, 68, 11, 6, 8, 12);
 
-        // Straw-hat samurai silhouette atop central peak
-        FillRect(p, 110, 66, 4, 10, 4, 4, 4);
-        DrawLine(p, 105, 65, 112, 61, 4, 4, 4);
-        DrawLine(p, 112, 61, 119, 65, 4, 4, 4);
-        DrawLine(p, 109, 71, 103, 79, 4, 4, 4);
+        // Conical kasa ronin silhouette with flowing scarf & sheathed katana atop central peak
+        FillRect(p, 110, 66, 5, 11, 5, 7, 10);
+        DrawLine(p, 110, 74, 107, 81, 5, 7, 10);
+        DrawLine(p, 114, 74, 117, 81, 5, 7, 10);
+        DrawLine(p, 103, 65, 112, 59, 5, 7, 10);
+        DrawLine(p, 112, 59, 121, 65, 5, 7, 10);
+        DrawLine(p, 114, 66, 132, 69, 5, 7, 10);
+        DrawLine(p, 105, 71, 122, 77, 5, 7, 10);
 
-        // Snow motes & crisp header / time display
+        // Snow motes & crisp minimalist centered day/date/time bars
         for (var i = 0; i < 24; i++)
             SetPixel(p, (i * 47 + 19) % Width, (i * 29 + 7) % 95, 225, 228, 235);
 
-        FillRect(p, 78, 16, 84, 2, 240, 244, 248);
-        FillRect(p, 94, 23, 52, 1, 195, 200, 208);
-        DrawDigit(p, 72, 30, 1);
-        DrawDigit(p, 94, 30, 2);
-        FillRect(p, 118, 40, 3, 3, 240, 244, 248);
-        FillRect(p, 118, 50, 3, 3, 240, 244, 248);
-        DrawDigit(p, 126, 30, 4);
-        DrawDigit(p, 148, 30, 5);
+        FillRect(p, 74, 14, 92, 3, 240, 244, 248);
+        FillRect(p, 88, 23, 64, 1, 195, 200, 208);
+        FillRect(p, 96, 30, 48, 3, 240, 244, 248);
     }
 
-    private static void DrawInfinityRunner(byte[] p)
-    {
-        FillRect(p, 0, 0, Width, Height, 10, 14, 12);
-        const int vpX = Width / 2;
-        const int vpY = 36;
-        for (var s = 0; s < 3; s++)
-        {
-            DrawLine(p, 14 + s * 14, 18 + s * 8, 14 + s * 14, 52, 22, 163, 74);
-            DrawLine(p, Width - 16 - s * 14, 18 + s * 8, Width - 16 - s * 14, 52, 22, 163, 74);
-        }
-        for (var i = -4; i <= 4; i++)
-            DrawLine(p, vpX + i * 7, vpY, vpX + i * 34, Height - 1, 34, 197, 94);
-        for (var y = vpY + 8; y < Height; y += 11)
-            DrawLine(p, 18, y, Width - 18, y, 22, 163, 74);
-        FillRect(p, vpX - 16, 62, 32, 5, 14, 165, 233);
-        FillRect(p, vpX + 18, 48, 14, 7, 239, 68, 68);
-        DrawGlowDot(p, vpX, 98, 14, 34, 197, 94);
-        for (var dy = -10; dy <= 10; dy++)
-            for (var dx = -10; dx <= 10; dx++)
-                if (dx * dx + dy * dy <= 100)
-                    SetPixel(p, vpX + dx, 98 + dy, 6, 12, 9);
-        DrawLine(p, vpX - 9, 98, vpX + 9, 98, 34, 211, 94);
-        DrawLine(p, vpX, 89, vpX, 107, 34, 211, 94);
-    }
-
-    private static void DrawRetroArcade(byte[] p)
+    private static void DrawVoidInvaders(byte[] p)
     {
         FillRect(p, 0, 0, Width, Height, 5, 6, 14);
         for (var i = 0; i < 30; i++)
@@ -361,7 +337,7 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawWhiteDragon(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 6, 15, 22);
+        FillRect(p, 0, 0, Width, Height, 4, 12, 26);
         var prevX = 188;
         var prevY = 66;
         for (var i = 0; i < 18; i++)
@@ -369,22 +345,24 @@ internal static class InteractivePreviewGenerator
             var t = i / 17.0;
             var x = (int)(182 - i * 8);
             var y = (int)(68 + Math.Sin(i * 0.52) * 24);
-            DrawLine(p, prevX, prevY, x, y, 185, 244, 246);
+            DrawLine(p, prevX, prevY, x, y, 96, 195, 255);
             var r = Math.Max(2, (int)(5 - t * 3));
-            DrawGlowDot(p, x, y, r, 185, 244, 246);
+            DrawGlowDot(p, x, y, r, 110, 215, 255);
             if (i is 3 or 8)
             {
-                var scale = i == 3 ? 22 : 14;
+                var scale = i == 3 ? 28 : 16;
                 for (var f = -2; f <= 2; f++)
                 {
-                    DrawLine(p, x, y, x - 12 + f * 3, y - scale, 165, 238, 242);
-                    DrawLine(p, x, y, x - 12 + f * 3, y + scale, 165, 238, 242);
+                    DrawLine(p, x, y, x - 14 + f * 4, y - scale, 56, 189, 248);
+                    DrawLine(p, x, y, x - 14 + f * 4, y + scale, 56, 189, 248);
                 }
             }
             prevX = x;
             prevY = y;
         }
-        DrawGlowDot(p, 188, 66, 4, 240, 252, 255);
+        DrawLine(p, 158, 52, 174, 28, 210, 245, 255);
+        DrawLine(p, 174, 28, 190, 36, 210, 245, 255);
+        DrawGlowDot(p, 188, 66, 4, 235, 250, 255);
     }
 
     private static void DrawGrandPiano(byte[] p)
@@ -403,11 +381,19 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawReactorCore(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 5, 11, 14);
-        DrawGlowDot(p, Width / 2, Height / 2, 28, 249, 115, 22);
-        DrawGlowDot(p, Width / 2, Height / 2, 14, 56, 189, 248);
-        FillRect(p, 12, 12, 62, 14, 14, 48, 56);
-        FillRect(p, 158, 96, 68, 24, 14, 48, 56);
+        FillRect(p, 0, 0, Width, Height, 2, 6, 12);
+        DrawGlowDot(p, Width / 2, Height / 2 + 12, 22, 56, 189, 248);
+        DrawGlowDot(p, Width / 2, Height / 2 + 12, 9, 224, 242, 254);
+        // Visor eyes & armor lines
+        FillRect(p, Width / 2 - 14, 34, 10, 3, 186, 230, 253);
+        FillRect(p, Width / 2 + 4, 34, 10, 3, 186, 230, 253);
+        DrawLine(p, Width / 2 - 18, 22, Width / 2 + 18, 22, 56, 189, 248);
+        DrawLine(p, Width / 2 - 18, 22, Width / 2 - 22, 48, 56, 189, 248);
+        DrawLine(p, Width / 2 + 18, 22, Width / 2 + 22, 48, 56, 189, 248);
+        // HUD panels
+        FillRect(p, 12, 12, 62, 22, 8, 26, 42);
+        FillRect(p, 166, 94, 62, 28, 8, 26, 42);
+        DrawGlowDot(p, 206, 30, 14, 56, 189, 248);
     }
 
     private static void DrawHoliBurst(byte[] p)
@@ -506,25 +492,6 @@ internal static class InteractivePreviewGenerator
                 FillRect(p, 24 + c * 24, 18 + r * 14, 20, 10, r == 0 ? (byte)244 : (byte)56, r == 1 ? (byte)204 : (byte)189, r == 2 ? (byte)248 : (byte)94);
         FillRect(p, 92, 114, 56, 6, 56, 189, 248);
         DrawGlowDot(p, 120, 82, 5, 250, 204, 21);
-    }
-
-    private static void DrawDigit(byte[] p, int x, int y, int d)
-    {
-        bool[] seg = d switch
-        {
-            1 => [false, false, true, false, false, true, false],
-            2 => [true, false, true, true, true, false, true],
-            4 => [false, true, true, true, false, true, false],
-            5 => [true, true, false, true, false, true, true],
-            _ => [true, true, true, false, true, true, true]
-        };
-        if (seg[0]) FillRect(p, x + 2, y, 14, 3, 240, 245, 255);
-        if (seg[1]) FillRect(p, x, y + 2, 3, 15, 240, 245, 255);
-        if (seg[2]) FillRect(p, x + 15, y + 2, 3, 15, 240, 245, 255);
-        if (seg[3]) FillRect(p, x + 2, y + 17, 14, 3, 240, 245, 255);
-        if (seg[4]) FillRect(p, x, y + 19, 3, 15, 240, 245, 255);
-        if (seg[5]) FillRect(p, x + 15, y + 19, 3, 15, 240, 245, 255);
-        if (seg[6]) FillRect(p, x + 2, y + 34, 14, 3, 240, 245, 255);
     }
 
     private static void FillRect(byte[] p, int rx, int ry, int rw, int rh, byte r, byte g, byte b)

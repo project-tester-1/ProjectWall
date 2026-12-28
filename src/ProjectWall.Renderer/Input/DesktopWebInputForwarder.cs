@@ -39,52 +39,58 @@ internal sealed class DesktopWebInputForwarder : IDisposable
     {
         if (nCode >= 0 && !_disposed)
         {
-            var msg = (int)wParam;
-            if (msg is WM_LBUTTONUP)
-                _leftDown = false;
-            else if (msg is WM_RBUTTONUP)
-                _rightDown = false;
-
-            if (!IsPaused && msg is WM_MOUSEMOVE or WM_LBUTTONDOWN or WM_LBUTTONUP or WM_RBUTTONDOWN or WM_RBUTTONUP or WM_MOUSEWHEEL)
+            try
             {
-                var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
-                var pt = new Point(info.pt.x, info.pt.y);
-                if (IsCursorOverDesktop(pt))
-                {
-                    var (targetHwnd, bounds) = _targetResolver(pt);
-                    if (targetHwnd != nint.Zero)
-                    {
-                        var lx = Math.Clamp(pt.X - bounds.Left, 0, Math.Max(0, bounds.Width - 1));
-                        var ly = Math.Clamp(pt.Y - bounds.Top, 0, Math.Max(0, bounds.Height - 1));
-                        var clientLParam = (nint)((ly << 16) | (lx & 0xFFFF));
+                var msg = (int)wParam;
+                if (msg is WM_LBUTTONUP)
+                    _leftDown = false;
+                else if (msg is WM_RBUTTONUP)
+                    _rightDown = false;
 
-                        switch (msg)
+                if (!IsPaused && msg is WM_MOUSEMOVE or WM_LBUTTONDOWN or WM_LBUTTONUP or WM_RBUTTONDOWN or WM_RBUTTONUP or WM_MOUSEWHEEL)
+                {
+                    var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                    var pt = new Point(info.pt.x, info.pt.y);
+                    if (IsCursorOverDesktop(pt))
+                    {
+                        var (targetHwnd, bounds) = _targetResolver(pt);
+                        if (targetHwnd != nint.Zero)
                         {
-                            case WM_LBUTTONDOWN:
-                                _leftDown = true;
-                                PostMessage(targetHwnd, WM_LBUTTONDOWN, (nint)MK_LBUTTON, clientLParam);
-                                break;
-                            case WM_LBUTTONUP:
-                                PostMessage(targetHwnd, WM_LBUTTONUP, nint.Zero, clientLParam);
-                                break;
-                            case WM_RBUTTONDOWN:
-                                _rightDown = true;
-                                PostMessage(targetHwnd, WM_RBUTTONDOWN, (nint)MK_RBUTTON, clientLParam);
-                                break;
-                            case WM_RBUTTONUP:
-                                PostMessage(targetHwnd, WM_RBUTTONUP, nint.Zero, clientLParam);
-                                break;
-                            case WM_MOUSEWHEEL:
-                                var wheelDelta = (short)((info.mouseData >> 16) & 0xFFFF);
-                                var wParamWheel = (nint)((wheelDelta << 16) | BuildKeyState());
-                                PostMessage(targetHwnd, WM_MOUSEWHEEL, wParamWheel, (nint)((pt.Y << 16) | (pt.X & 0xFFFF)));
-                                break;
-                            case WM_MOUSEMOVE:
-                                PostMessage(targetHwnd, WM_MOUSEMOVE, (nint)BuildKeyState(), clientLParam);
-                                break;
+                            var lx = Math.Clamp(pt.X - bounds.Left, 0, Math.Max(0, bounds.Width - 1));
+                            var ly = Math.Clamp(pt.Y - bounds.Top, 0, Math.Max(0, bounds.Height - 1));
+                            var clientLParam = (nint)((ly << 16) | (lx & 0xFFFF));
+
+                            switch (msg)
+                            {
+                                case WM_LBUTTONDOWN:
+                                    _leftDown = true;
+                                    PostMessage(targetHwnd, WM_LBUTTONDOWN, (nint)MK_LBUTTON, clientLParam);
+                                    break;
+                                case WM_LBUTTONUP:
+                                    PostMessage(targetHwnd, WM_LBUTTONUP, nint.Zero, clientLParam);
+                                    break;
+                                case WM_RBUTTONDOWN:
+                                    _rightDown = true;
+                                    PostMessage(targetHwnd, WM_RBUTTONDOWN, (nint)MK_RBUTTON, clientLParam);
+                                    break;
+                                case WM_RBUTTONUP:
+                                    PostMessage(targetHwnd, WM_RBUTTONUP, nint.Zero, clientLParam);
+                                    break;
+                                case WM_MOUSEWHEEL:
+                                    var wheelDelta = (short)((info.mouseData >> 16) & 0xFFFF);
+                                    var wParamWheel = (nint)((wheelDelta << 16) | BuildKeyState());
+                                    PostMessage(targetHwnd, WM_MOUSEWHEEL, wParamWheel, (nint)((pt.Y << 16) | (pt.X & 0xFFFF)));
+                                    break;
+                                case WM_MOUSEMOVE:
+                                    PostMessage(targetHwnd, WM_MOUSEMOVE, (nint)BuildKeyState(), clientLParam);
+                                    break;
+                            }
                         }
                     }
                 }
+            }
+            catch
+            {
             }
         }
 

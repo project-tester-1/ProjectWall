@@ -2,30 +2,32 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Winged Serpentine Dragon</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <canvas id="fxCanvas"></canvas>
+
   <svg id="stage" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="skullGrad" gradientUnits="userSpaceOnUse" x1="-32" y1="0" x2="14" y2="0">
-        <stop offset="0%" stop-color="#8c929c"/>
-        <stop offset="55%" stop-color="#5d636e"/>
-        <stop offset="100%" stop-color="#3f444d"/>
+        <stop id="skullStop0" offset="0%" stop-color="#8c929c"/>
+        <stop id="skullStop1" offset="55%" stop-color="#5d636e"/>
+        <stop id="skullStop2" offset="100%" stop-color="#3f444d"/>
       </linearGradient>
       <linearGradient id="wingGrad" gradientUnits="userSpaceOnUse" x1="-100" y1="0" x2="56" y2="0">
-        <stop offset="0%" stop-color="#d4d8df" stop-opacity="0.96"/>
-        <stop offset="55%" stop-color="#7c828d" stop-opacity="0.88"/>
-        <stop offset="100%" stop-color="#4b515b" stop-opacity="0.72"/>
+        <stop id="wingStop0" offset="0%" stop-color="#d4d8df" stop-opacity="0.96"/>
+        <stop id="wingStop1" offset="55%" stop-color="#7c828d" stop-opacity="0.88"/>
+        <stop id="wingStop2" offset="100%" stop-color="#4b515b" stop-opacity="0.72"/>
       </linearGradient>
       <linearGradient id="spineTopGrad" gradientUnits="userSpaceOnUse" x1="-19" y1="0" x2="19" y2="0">
-        <stop offset="0%" stop-color="#cfd4dc"/>
-        <stop offset="100%" stop-color="#383c44"/>
+        <stop id="spineTopStop0" offset="0%" stop-color="#cfd4dc"/>
+        <stop id="spineTopStop1" offset="100%" stop-color="#383c44"/>
       </linearGradient>
       <linearGradient id="spineBotGrad" gradientUnits="userSpaceOnUse" x1="-19" y1="0" x2="19" y2="0">
-        <stop offset="0%" stop-color="#d4d8e0"/>
-        <stop offset="100%" stop-color="#343840"/>
+        <stop id="spineBotStop0" offset="0%" stop-color="#d4d8e0"/>
+        <stop id="spineBotStop1" offset="100%" stop-color="#343840"/>
       </linearGradient>
 
       <g id="DragonHead">
@@ -34,14 +36,14 @@
              M-18.35,-1.8 Q-15.1,-10.3 -9.6,-6.05 Q-15.1,-6.2 -18.35,-1.8
              M-18.35,1.1 Q-15.1,5.45 -9.6,5.35 Q-15.1,9.55 -18.35,1.1
              M-26.7,2.2 L-27.25,2.25 Q-28.1,2.4 -28.55,1.2 L-28.9,0.35 Q-27.7,0.9 -26.7,2.2 Z"/>
-        <path fill="url(#skullGrad)" stroke="#b4bac4" stroke-width="0.45" stroke-opacity="0.45"
+        <path id="headStroke" fill="url(#skullGrad)" stroke="#b4bac4" stroke-width="0.45" stroke-opacity="0.45"
           d="M-21.05,-8.25 Q-13.6,-15.95 -1.3,-12.1 Q-7.85,-8.5 -5.85,-4.35 Q-2.3,-4.85 10.5,0.15 Q0,4.35 -5.85,3.65 Q-7.85,7.75 -1.25,12.45 Q-13.6,15.2 -21.05,7.5 Q-29.55,4.05 -30.2,-0.35 Q-29.55,-4.8 -21.05,-8.25
              M-26.7,-2.95 L-27.25,-2.95 Q-28.1,-3.1 -28.55,-1.95 L-28.9,-1.1 Q-27.7,-1.65 -26.7,-2.95
              M-9.6,-6.05 Q-15.1,-10.3 -18.35,-1.8 Q-15.1,-6.2 -9.6,-6.05
              M-9.6,5.35 Q-15.1,5.45 -18.35,1.1 Q-15.1,9.55 -9.6,5.35
              M-28.9,0.35 L-28.55,1.2 Q-28.1,2.4 -27.25,2.25 L-26.7,2.2 Q-27.7,0.9 -28.9,0.35 Z"/>
-        <ellipse cx="-14.5" cy="-4.7" rx="2.6" ry="1.05" transform="rotate(-18 -14.5 -4.7)" fill="#e0f2fe" opacity="0.82"/>
-        <ellipse cx="-14.5" cy="4.4" rx="2.6" ry="1.05" transform="rotate(18 -14.5 4.4)" fill="#e0f2fe" opacity="0.82"/>
+        <ellipse id="eyeLeft" cx="-14.5" cy="-4.7" rx="2.6" ry="1.05" transform="rotate(-18 -14.5 -4.7)" fill="#e0f2fe" opacity="0.88"/>
+        <ellipse id="eyeRight" cx="-14.5" cy="4.4" rx="2.6" ry="1.05" transform="rotate(18 -14.5 4.4)" fill="#e0f2fe" opacity="0.88"/>
       </g>
 
       <g id="DragonWings">
@@ -60,6 +62,57 @@
     </defs>
     <g id="screen"></g>
   </svg>
+
+  <div id="hint" class="hint">
+    Move cursor to guide &bull; Click anywhere for pulse burst
+  </div>
+
+  <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Dragon Controls" class="glass-panel toggle-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  </button>
+
+  <div id="settingsPanel" class="glass-panel settings-panel">
+    <div class="panel-header">
+      <span>Dragon Controls</span>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Dragon Finish</label>
+      <div class="theme-grid">
+        <button data-theme="silver" class="theme-btn active" style="background:#cbd5e1" title="Silver Mist"></button>
+        <button data-theme="frost" class="theme-btn" style="background:#7dd3fc" title="Frost Cyan"></button>
+        <button data-theme="gold" class="theme-btn" style="background:#fcd34d" title="Obsidian Gold"></button>
+        <button data-theme="crimson" class="theme-btn" style="background:#fda4af" title="Crimson Ash"></button>
+      </div>
+    </div>
+
+    <div class="section-sm">
+      <div class="slider-row">
+        <span class="slider-label">Speed</span>
+        <span id="speedValue" class="slider-val">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.4" max="2.2" step="0.1" value="1.0">
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Dragon Size</span>
+        <span id="sizeValue" class="slider-val">1.00x</span>
+      </div>
+      <input type="range" id="sizeSlider" min="0.6" max="1.6" step="0.05" value="1.0">
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Mist &amp; Trails</span>
+      <button id="toggleTrailsBtn" class="switch on" aria-label="Toggle Mist and Trails">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
   <script src="js/main.js"></script>
 </body>
 </html>

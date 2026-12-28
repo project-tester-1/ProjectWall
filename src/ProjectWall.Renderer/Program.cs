@@ -41,6 +41,11 @@ internal static class Program
                 if (e.ExceptionObject is Exception ex)
                     LogFatalStartup(paths, ex);
             };
+            TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                LogFatalStartup(paths, e.Exception);
+                e.SetObserved();
+            };
 
             ApplicationConfiguration.Initialize();
             var initialPath = args.Length > 0 ? args[0] : null;

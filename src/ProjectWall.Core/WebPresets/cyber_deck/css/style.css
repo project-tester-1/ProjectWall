@@ -26,8 +26,8 @@ html, body {
 
 .btn {
   background: linear-gradient(180deg, #42444c 0%, #202127 100%);
-  border: 2px solid #555863;
-  color: #e2e4ea;
+  border: 2px solid #717684;
+  color: #f8fafc;
   padding: 7px 14px;
   font-size: 12px;
   font-weight: 700;
@@ -35,7 +35,7 @@ html, body {
   letter-spacing: 0.9px;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
-  opacity: 0.62;
+  opacity: 0.90;
   transition: all 0.15s ease;
 }
 
