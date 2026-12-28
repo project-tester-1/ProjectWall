@@ -1,14 +1,200 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reactor Core HUD</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>RX-2100 // Experimental Propulsion Reactor</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <button class="hud-btn" id="hudToggle">HUD: FULL</button>
-  <canvas id="c"></canvas>
+  <div id="stageWrap">
+    <canvas id="glCanvas"></canvas>
+    <canvas id="overlayCanvas"></canvas>
+  </div>
+
+  <!-- Top-Left Machine Designation -->
+  <header id="brandBadge">
+    <div class="brand-code">RX-2100 // AERO-CORE</div>
+    <div class="brand-sub">
+      <span id="statusDot" class="status-dot nominal"></span>
+      <span id="statusText">CORE CONTAINMENT NOMINAL</span>
+    </div>
+  </header>
+
+  <!-- Compact Top Navigation -->
+  <nav id="topNav" aria-label="Reactor Interface Modes">
+    <button class="nav-btn active" data-tab="overview" type="button">OVERVIEW</button>
+    <button class="nav-btn" data-tab="internals" type="button">INTERNALS</button>
+    <button class="nav-btn" data-tab="systems" type="button">SYSTEMS</button>
+    <button class="nav-btn" data-tab="configuration" type="button">CONFIGURATION</button>
+  </nav>
+
+  <!-- Internals Contextual Bar (shown in INTERNALS tab) -->
+  <section id="internalsPanel" class="side-drawer hidden" aria-label="Internal Assemblies">
+    <div class="drawer-head">
+      <span>INTERNAL ARCHITECTURE</span>
+      <span class="tag-ice">CUTAWAY</span>
+    </div>
+    <div class="drawer-list" id="internalsList">
+      <button class="sub-item" data-comp="compressor" type="button"><span>Axial Compressor</span><small>N2 STAGE</small></button>
+      <button class="sub-item" data-comp="reactor_core" type="button"><span>Magnetic Plasma Core</span><small>THERMAL</small></button>
+      <button class="sub-item" data-comp="containment_glass" type="button"><span>Borosilicate Shield</span><small>OPTICAL</small></button>
+      <button class="sub-item" data-comp="cooling_system" type="button"><span>Cryo Cooling Ducts</span><small>LOOP A/B</small></button>
+      <button class="sub-item" data-comp="turbine_stages" type="button"><span>HP / LP Turbines</span><small>DUAL SPOOL</small></button>
+    </div>
+  </section>
+
+  <!-- Systems Matrix Panel (shown in SYSTEMS tab) -->
+  <section id="systemsPanel" class="side-drawer hidden" aria-label="Reactor Subsystems">
+    <div class="drawer-head">
+      <span>SUBSYSTEM MATRIX</span>
+      <span class="tag-amber">10 UNITS</span>
+    </div>
+    <div class="drawer-list" id="systemsList"></div>
+  </section>
+
+  <!-- Clicked Component Technical Info Panel (bottom-left) -->
+  <aside id="inspectCard" class="hidden" aria-label="Component Specification">
+    <div class="inspect-top">
+      <div>
+        <div id="inspCode" class="insp-code">ASM-00 // SUBSYSTEM</div>
+        <h2 id="inspTitle" class="insp-title">Component</h2>
+      </div>
+      <button id="inspCloseBtn" class="icon-close" type="button" title="Close">×</button>
+    </div>
+    <div class="insp-grid">
+      <div class="insp-kv"><span>ALLOY / MAT</span><strong id="inspMat">—</strong></div>
+      <div class="insp-kv"><span>LIVE METRIC</span><strong id="inspMetric">—</strong></div>
+    </div>
+    <p id="inspDesc" class="insp-desc">—</p>
+    <div class="insp-actions">
+      <button id="inspFocusBtn" class="mini-action" type="button">FOCUS VIEW</button>
+      <button id="inspCutawayBtn" class="mini-action" type="button">TOGGLE CUTAWAY</button>
+    </div>
+  </aside>
+
+  <!-- Configuration Drawer -->
+  <aside id="cfgPanel" class="hidden" aria-label="Simulation Configuration">
+    <div class="cfg-section">
+      <div class="cfg-head">
+        <span>REACTOR THROTTLE</span>
+        <span id="throttleVal" class="accent-amber">72%</span>
+      </div>
+      <input id="throttleSlider" type="range" min="20" max="120" value="72">
+    </div>
+
+    <div class="cfg-section">
+      <div class="cfg-head"><span>VISUAL &amp; MECHANICAL</span></div>
+      <div class="cfg-toggles">
+        <button id="cfgCutaway" class="cfg-tog" type="button">CUTAWAY: OFF</button>
+        <button id="cfgCoreLight" class="cfg-tog active" type="button">CORE LIGHT: ON</button>
+        <button id="cfgStudioLight" class="cfg-tog active" type="button">STUDIO: HIGH</button>
+        <button id="cfgPause" class="cfg-tog" type="button">MOTION: LIVE</button>
+        <button id="cfgLabels" class="cfg-tog active" type="button">LABELS: ON</button>
+        <button id="cfgOrbit" class="cfg-tog active" type="button">AUTO ORBIT: ON</button>
+        <button id="cfgFps" class="cfg-tog active" type="button">FPS CAP: 30</button>
+        <button id="cfgRail" class="cfg-tog active" type="button">TELEMETRY: ON</button>
+      </div>
+    </div>
+
+    <div class="cfg-section">
+      <div class="cfg-head">
+        <span>TELEMETRY SOURCE</span>
+        <span id="telSourceTag" class="tag-ice">SIMULATED</span>
+      </div>
+      <p class="cfg-note">Physics-coupled simulated reactor telemetry. Enable Host Load Link to let verified local CPU/GPU activity modulate reactor throttle.</p>
+      <button id="cfgHostSync" class="cfg-tog full" type="button">HOST LOAD LINK: OFF</button>
+    </div>
+  </aside>
+
+  <!-- Discreet Right-Side Telemetry Panel -->
+  <aside id="rail" aria-label="Live Reactor Telemetry">
+    <div class="rail-head">
+      <div>
+        <div class="rail-kicker">TELEMETRY // <span id="railModeTag">SIMULATED</span></div>
+        <div id="clockVal" class="rail-clock">00:00:00</div>
+      </div>
+      <div class="fps-pill">
+        <span>FPS</span>
+        <strong id="fpsVal">30</strong>
+      </div>
+    </div>
+
+    <div class="rail-metrics">
+      <div class="metric-row" data-comp="reactor_core">
+        <div class="m-top"><span class="m-lbl">REACTOR TEMP</span><span id="mTemp" class="m-val amber">1,482 K</span></div>
+        <div class="m-bar"><div id="bTemp" class="m-fill amber" style="width:62%"></div></div>
+        <div class="m-sub"><span>CORE WALL 1,209 °C</span><span id="mTempMargin">MARGIN +318 K</span></div>
+      </div>
+
+      <div class="metric-row" data-comp="intake_fan">
+        <div class="m-top"><span class="m-lbl">TURBINE RPM</span><span id="mRpm" class="m-val">14,820</span></div>
+        <div class="m-bar"><div id="bRpm" class="m-fill ice" style="width:68%"></div></div>
+        <div class="m-sub"><span id="mSpoolN1">N1 72.0%</span><span id="mSpoolN2">N2 78.4%</span></div>
+      </div>
+
+      <div class="metric-row" data-comp="reactor_core">
+        <div class="m-top"><span class="m-lbl">CORE OUTPUT</span><span id="mOutput" class="m-val amber">428.6 MW</span></div>
+        <canvas id="outputSpark" class="spark"></canvas>
+      </div>
+
+      <div class="metric-row" data-comp="cooling_system">
+        <div class="m-top"><span class="m-lbl">COOLING STATUS</span><span id="mCoolState" class="m-val ice">NOMINAL</span></div>
+        <div class="m-bar"><div id="bCool" class="m-fill ice" style="width:54%"></div></div>
+        <div class="m-sub"><span id="mCoolFlow">42.4 L/s CRYO</span><span id="mCoolTemp">ΔT 18.2 K</span></div>
+      </div>
+
+      <div class="metric-row" data-comp="hydraulics">
+        <div class="m-top"><span class="m-lbl">HYDRAULIC PRESS</span><span id="mHyd" class="m-val">31.4 MPa</span></div>
+        <div class="m-bar"><div id="bHyd" class="m-fill silver" style="width:74%"></div></div>
+        <div class="m-sub"><span>4,554 PSI</span><span id="mHydCircuit">CIRCUIT A+B</span></div>
+      </div>
+
+      <div class="metric-row" data-comp="power_conduits">
+        <div class="m-top"><span class="m-lbl">POWER CONSUMPTION</span><span id="mPower" class="m-val">18.2 MW</span></div>
+        <div class="m-bar"><div id="bPower" class="m-fill violet" style="width:36%"></div></div>
+        <div class="m-sub"><span>FIELD COIL DRAW</span><span id="mPowerPct">4.2% PARASITIC</span></div>
+      </div>
+
+      <div class="metric-row" data-comp="containment_glass">
+        <div class="m-top"><span class="m-lbl">SYSTEM STABILITY</span><span id="mStab" class="m-val">99.4%</span></div>
+        <div class="m-bar"><div id="bStab" class="m-fill ice" style="width:99%"></div></div>
+        <div class="m-sub"><span>MAGNETIC LOCK</span><span id="mHarmonic">PHASE 0.02°</span></div>
+      </div>
+
+      <div class="metric-row" data-comp="exhaust_nozzle">
+        <div class="m-top"><span class="m-lbl">REACTOR EFFICIENCY</span><span id="mEff" class="m-val">94.8%</span></div>
+        <div class="m-bar"><div id="bEff" class="m-fill silver" style="width:95%"></div></div>
+        <div class="m-sub"><span>NET CONVERSION</span><span id="mThrust">184.2 kN</span></div>
+      </div>
+    </div>
+
+    <div class="rail-foot">
+      <span>DRAG ORBIT · WHEEL ZOOM</span>
+      <span>CLICK PART TO INSPECT</span>
+    </div>
+  </aside>
+
+  <!-- Compact Bottom Camera & Control Dock -->
+  <footer id="bottomDock" aria-label="Camera Views and Controls">
+    <div class="dock-group">
+      <button class="dock-btn active" data-view="overview" type="button">1 OVERVIEW</button>
+      <button class="dock-btn" data-view="intake" type="button">2 INTAKE</button>
+      <button class="dock-btn" data-view="cutaway" type="button">3 CUTAWAY</button>
+      <button class="dock-btn" data-view="core" type="button">4 CORE</button>
+      <button class="dock-btn" data-view="rear" type="button">5 REAR</button>
+    </div>
+    <div class="dock-sep"></div>
+    <div class="dock-group">
+      <button id="btnCutaway" class="dock-btn" type="button">CUTAWAY</button>
+      <button id="btnCoreLight" class="dock-btn active" type="button">CORE FX</button>
+      <button id="btnStudioLight" class="dock-btn active" type="button">LIGHTING</button>
+      <button id="btnPause" class="dock-btn" type="button">PAUSE</button>
+      <button id="btnResetCam" class="dock-btn" type="button">RESET</button>
+    </div>
+  </footer>
+
+  <script src="js/turbine_mesh.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 {
-  "title": "Reactor Core HUD",
-  "description": "3D-projected holographic fusion core with counter-rotating telemetry rings, thermal and radiation readouts, waveforms, and cursor tilt parallax.",
+  "title": "RX-2100 Experimental Propulsion Reactor",
+  "description": "Photorealistic interactive 3D aerospace propulsion reactor with Blender-modeled multi-stage turbines, magnetic containment core, cutaway diagnostics, 5 camera views, and simulated spacecraft telemetry.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.png",
-  "tags": ["Sci-Fi", "HUD", "3D", "Interactive"]
+  "tags": ["3D", "Reactor", "Aerospace", "Interactive"]
 }
