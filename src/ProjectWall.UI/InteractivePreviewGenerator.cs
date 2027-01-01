@@ -13,9 +13,21 @@ internal static class InteractivePreviewGenerator
     public static string EnsurePreviewPng(string thumbnailsDir, string presetId)
     {
         Directory.CreateDirectory(thumbnailsDir);
-        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v4.png");
-        if (File.Exists(path))
-            return path;
+        var path = Path.Combine(thumbnailsDir, $"interactive_{presetId}_v8.png");
+        if (string.Equals(presetId, "white_dragon", StringComparison.OrdinalIgnoreCase))
+        {
+            var dragonPreview = Path.Combine(AppContext.BaseDirectory, "WebPresets", "blue_dragon", "preview.png");
+            if (File.Exists(dragonPreview))
+            {
+                if (!File.Exists(path) || File.GetLastWriteTimeUtc(dragonPreview) > File.GetLastWriteTimeUtc(path))
+                {
+                    var tmpCopy = $"{path}.{Guid.NewGuid():N}.tmp";
+                    File.Copy(dragonPreview, tmpCopy, overwrite: true);
+                    File.Move(tmpCopy, path, overwrite: true);
+                }
+                return path;
+            }
+        }
 
         if (presetId.StartsWith("preset_", StringComparison.OrdinalIgnoreCase) &&
             BuiltInWebPresets.ResolveEntry(presetId) is { } webEntry)
@@ -23,12 +35,18 @@ internal static class InteractivePreviewGenerator
             var bundledPreview = Path.Combine(webEntry.RootDir, "preview.png");
             if (File.Exists(bundledPreview))
             {
-                var tmpCopy = $"{path}.{Guid.NewGuid():N}.tmp";
-                File.Copy(bundledPreview, tmpCopy, overwrite: true);
-                File.Move(tmpCopy, path, overwrite: true);
+                if (!File.Exists(path) || File.GetLastWriteTimeUtc(bundledPreview) > File.GetLastWriteTimeUtc(path))
+                {
+                    var tmpCopy = $"{path}.{Guid.NewGuid():N}.tmp";
+                    File.Copy(bundledPreview, tmpCopy, overwrite: true);
+                    File.Move(tmpCopy, path, overwrite: true);
+                }
                 return path;
             }
         }
+
+        if (File.Exists(path))
+            return path;
 
         var pixels = new byte[Width * Height * 4];
         switch (presetId)
@@ -74,6 +92,9 @@ internal static class InteractivePreviewGenerator
                 break;
             case "preset_winged_dragon":
                 DrawWhiteDragon(pixels);
+                break;
+            case "preset_fire_dragon":
+                DrawFireDragon(pixels);
                 break;
             case "preset_reptile_cursor":
                 DrawReptileCursor(pixels);
@@ -337,7 +358,7 @@ internal static class InteractivePreviewGenerator
 
     private static void DrawWhiteDragon(byte[] p)
     {
-        FillRect(p, 0, 0, Width, Height, 4, 12, 26);
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
         var prevX = 188;
         var prevY = 66;
         for (var i = 0; i < 18; i++)
@@ -345,24 +366,30 @@ internal static class InteractivePreviewGenerator
             var t = i / 17.0;
             var x = (int)(182 - i * 8);
             var y = (int)(68 + Math.Sin(i * 0.52) * 24);
-            DrawLine(p, prevX, prevY, x, y, 96, 195, 255);
-            var r = Math.Max(2, (int)(5 - t * 3));
-            DrawGlowDot(p, x, y, r, 110, 215, 255);
-            if (i is 3 or 8)
+            DrawLine(p, prevX, prevY, x, y, 37, 99, 235);
+            var r = Math.Max(2, (int)(6 - t * 3.5));
+            DrawGlowDot(p, x, y, r, 147, 51, 234);
+            if (i == 4)
             {
-                var scale = i == 3 ? 28 : 16;
                 for (var f = -2; f <= 2; f++)
                 {
-                    DrawLine(p, x, y, x - 14 + f * 4, y - scale, 56, 189, 248);
-                    DrawLine(p, x, y, x - 14 + f * 4, y + scale, 56, 189, 248);
+                    DrawLine(p, x, y, x - 16 + f * 4, y - 34, 59, 130, 246);
+                    DrawLine(p, x, y, x - 16 + f * 4, y + 34, 59, 130, 246);
                 }
+                DrawGlowDot(p, x, y, 7, 192, 132, 252);
+            }
+            else if (i == 9)
+            {
+                DrawLine(p, x, y, x - 10, y - 14, 59, 130, 246);
+                DrawLine(p, x, y, x - 10, y + 14, 59, 130, 246);
             }
             prevX = x;
             prevY = y;
         }
-        DrawLine(p, 158, 52, 174, 28, 210, 245, 255);
-        DrawLine(p, 174, 28, 190, 36, 210, 245, 255);
-        DrawGlowDot(p, 188, 66, 4, 235, 250, 255);
+        DrawGlowDot(p, prevX, prevY, 4, 253, 224, 71);
+        DrawLine(p, 158, 52, 174, 28, 253, 224, 71);
+        DrawLine(p, 174, 28, 190, 36, 254, 249, 195);
+        DrawGlowDot(p, 188, 66, 4, 253, 224, 71);
     }
 
     private static void DrawGrandPiano(byte[] p)
@@ -405,17 +432,34 @@ internal static class InteractivePreviewGenerator
         DrawGlowDot(p, 96, 94, 22, 168, 85, 247);
     }
 
+    private static void DrawFireDragon(byte[] p)
+    {
+        FillRect(p, 0, 0, Width, Height, 0, 0, 0);
+        DrawGlowDot(p, 120, 68, 22, 234, 88, 12);
+        DrawGlowDot(p, 120, 68, 10, 254, 240, 138);
+        DrawLine(p, 90, 56, 150, 80, 253, 224, 71);
+        DrawLine(p, 150, 56, 90, 80, 253, 224, 71);
+        DrawGlowDot(p, 120, 32, 6, 220, 38, 38);
+    }
+
     private static void DrawReptileCursor(byte[] p)
     {
         FillRect(p, 0, 0, Width, Height, 0, 0, 0);
-        DrawLine(p, 48, 96, 168, 42, 245, 248, 255);
-        for (var i = 0; i < 5; i++)
+        var prevX = 64;
+        var prevY = 72;
+        for (var i = 0; i < 14; i++)
         {
-            var x = 86 + i * 16;
-            var y = 78 - i * 7;
-            DrawLine(p, x, y, x - 12, y - 14, 220, 228, 240);
-            DrawLine(p, x, y, x + 12, y + 14, 220, 228, 240);
+            var t = i / 13.0;
+            var x = (int)(66 + i * 8);
+            var y = (int)(74 - Math.Sin(t * Math.PI * 1.4) * 20);
+            DrawLine(p, prevX, prevY, x, y, 203, 213, 225);
+            DrawGlowDot(p, x, y, 4, 226, 232, 240);
+            DrawLine(p, x, y, x - 6, y - 13, 148, 163, 184);
+            DrawLine(p, x, y, x + 6, y + 13, 148, 163, 184);
+            prevX = x;
+            prevY = y;
         }
+        DrawGlowDot(p, prevX + 4, prevY, 4, 56, 189, 248);
     }
 
     private static void DrawSilkStudio(byte[] p)

@@ -1,0 +1,8 @@
+{
+  "title": "Tabletop Rally",
+  "description": "2D animated tournament table tennis with 2.5D ball bounce arc shadows, spin physics, flared paddles, smart AI or mouse play, and crisp ping-pong SFX.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Interactive", "Arcade", "Game"]
+}

@@ -27,6 +27,8 @@
   const gctx = glow.getContext('2d');
   const glowBuf = document.createElement('canvas');
   const gbctx = glowBuf.getContext('2d');
+  const glowSoft = document.createElement('canvas');
+  const gsctx = glowSoft.getContext('2d');
 
   let W = 1, H = 1, N = 1;
   let grid = new Uint8Array(1);
@@ -111,8 +113,12 @@
     W = nw; H = nh; N = W * H;
     sim.width = W; sim.height = H;
     glowBuf.width = W; glowBuf.height = H;
-    glow.width = Math.max(1, window.innerWidth);
-    glow.height = Math.max(1, window.innerHeight);
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    glowSoft.width = Math.max(40, Math.floor(vw / 4));
+    glowSoft.height = Math.max(30, Math.floor(vh / 4));
+    glow.width = vw;
+    glow.height = vh;
 
     grid = new Uint8Array(N);
     seed = new Uint8Array(N);
@@ -566,11 +572,12 @@
 
     if (glowOn) {
       gbctx.putImageData(gimg, 0, 0);
+      gsctx.clearRect(0, 0, glowSoft.width, glowSoft.height);
+      gsctx.imageSmoothingEnabled = true;
+      gsctx.drawImage(glowBuf, 0, 0, glowSoft.width, glowSoft.height);
       gctx.clearRect(0, 0, glow.width, glow.height);
-      gctx.save();
-      gctx.filter = 'blur(12px)';
-      gctx.drawImage(glowBuf, 0, 0, glow.width, glow.height);
-      gctx.restore();
+      gctx.imageSmoothingEnabled = true;
+      gctx.drawImage(glowSoft, 0, 0, glow.width, glow.height);
     }
   }
 

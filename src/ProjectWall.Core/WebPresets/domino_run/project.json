@@ -1,0 +1,12 @@
+﻿{
+    "title":  "Domino Cascade",
+    "description":  "Interactive serpentine domino chain reaction on a dark green felt table with cascading physics, custom trail drawing, and wooden clack audio.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Interactive",
+                 "Game",
+                 "Physics"
+             ]
+}

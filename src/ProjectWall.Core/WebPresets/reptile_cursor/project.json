@@ -1,8 +1,8 @@
 {
-  "title": "Wireframe Reptile Cursor",
-  "description": "Crisp 1.5px white procedural skeletal reptile with 10 IK stepping legs, neck and 45 ribbed tail segments, and automatic random patrol after 5s idle.",
+  "title": "Armored Centipede",
+  "description": "Realistic 22-segment armored centipede with 4 biological species, coiling idle AI, fast cursor pursuit, and 12-second screen-impact LCD fractures with damaged pixel columns.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.png",
-  "tags": ["Interactive", "Creature", "Minimal"]
+  "tags": ["Interactive", "Creature", "Centipede"]
 }

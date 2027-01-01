@@ -6,7 +6,10 @@ namespace ProjectWall.Renderer.Input;
 
 internal sealed class DesktopWebInputForwarder : IDisposable
 {
+    private const int WH_KEYBOARD_LL = 13;
     private const int WH_MOUSE_LL = 14;
+    private const int WM_KEYDOWN = 0x0100;
+    private const int WM_SYSKEYDOWN = 0x0104;
     private const int WM_MOUSEMOVE = 0x0200;
     private const int WM_LBUTTONDOWN = 0x0201;
     private const int WM_LBUTTONUP = 0x0202;
@@ -15,27 +18,48 @@ internal sealed class DesktopWebInputForwarder : IDisposable
     private const int WM_MOUSEWHEEL = 0x020A;
     private const int MK_LBUTTON = 0x0001;
     private const int MK_RBUTTON = 0x0002;
+    private const int VK_SPACE = 0x20;
+    private const int VK_LEFT = 0x25;
+    private const int VK_UP = 0x26;
+    private const int VK_RIGHT = 0x27;
+    private const int VK_DOWN = 0x28;
+    private const int VK_CONTROL = 0x11;
+    private const int VK_MENU = 0x12;
+    private const int VK_LWIN = 0x5B;
+    private const int VK_RWIN = 0x5C;
 
     private readonly Func<Point, (nint TargetHwnd, Rectangle ScreenBounds)> _targetResolver;
-    private readonly LowLevelMouseProc _hookProc;
-    private nint _hookHandle;
+    private readonly Action<Point, string, string>? _onGameKey;
+    private readonly LowLevelHookProc _mouseHookProc;
+    private readonly LowLevelHookProc? _keyHookProc;
+    private nint _mouseHookHandle;
+    private nint _keyHookHandle;
     private bool _leftDown;
     private bool _rightDown;
     private bool _disposed;
 
     public bool IsPaused { get; set; }
 
-    public DesktopWebInputForwarder(Func<Point, (nint TargetHwnd, Rectangle ScreenBounds)> targetResolver)
+    public DesktopWebInputForwarder(
+        Func<Point, (nint TargetHwnd, Rectangle ScreenBounds)> targetResolver,
+        Action<Point, string, string>? onGameKey = null)
     {
         _targetResolver = targetResolver;
-        _hookProc = HookCallback;
+        _onGameKey = onGameKey;
+        _mouseHookProc = MouseHookCallback;
         using var curProc = Process.GetCurrentProcess();
         using var curMod = curProc.MainModule;
         var modHandle = curMod is not null ? GetModuleHandle(curMod.ModuleName) : nint.Zero;
-        _hookHandle = SetWindowsHookEx(WH_MOUSE_LL, _hookProc, modHandle, 0);
+        _mouseHookHandle = SetWindowsHookEx(WH_MOUSE_LL, _mouseHookProc, modHandle, 0);
+
+        if (_onGameKey is not null)
+        {
+            _keyHookProc = KeyboardHookCallback;
+            _keyHookHandle = SetWindowsHookEx(WH_KEYBOARD_LL, _keyHookProc, modHandle, 0);
+        }
     }
 
-    private nint HookCallback(int nCode, nint wParam, nint lParam)
+    private nint MouseHookCallback(int nCode, nint wParam, nint lParam)
     {
         if (nCode >= 0 && !_disposed)
         {
@@ -94,7 +118,65 @@ internal sealed class DesktopWebInputForwarder : IDisposable
             }
         }
 
-        return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+        return CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
+    }
+
+    private nint KeyboardHookCallback(int nCode, nint wParam, nint lParam)
+    {
+        if (nCode >= 0 && !_disposed && !IsPaused && _onGameKey is not null)
+        {
+            try
+            {
+                var msg = (int)wParam;
+                if (msg is WM_KEYDOWN or WM_SYSKEYDOWN && IsDesktopForeground() && !HasSystemModifiers())
+                {
+                    var vk = Marshal.ReadInt32(lParam);
+                    if (TryMapGameKey(vk, out var key, out var code))
+                    {
+                        var pt = GetCursorPos(out var rawPt) ? new Point(rawPt.x, rawPt.y) : Point.Empty;
+                        _onGameKey(pt, key, code);
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        return CallNextHookEx(_keyHookHandle, nCode, wParam, lParam);
+    }
+
+    private static bool TryMapGameKey(int vk, out string key, out string code)
+    {
+        switch (vk)
+        {
+            case VK_UP:    key = "ArrowUp"; code = "ArrowUp"; return true;
+            case VK_DOWN:  key = "ArrowDown"; code = "ArrowDown"; return true;
+            case VK_LEFT:  key = "ArrowLeft"; code = "ArrowLeft"; return true;
+            case VK_RIGHT: key = "ArrowRight"; code = "ArrowRight"; return true;
+            case 'W':      key = "w"; code = "KeyW"; return true;
+            case 'A':      key = "a"; code = "KeyA"; return true;
+            case 'S':      key = "s"; code = "KeyS"; return true;
+            case 'D':      key = "d"; code = "KeyD"; return true;
+            case 'R':      key = "r"; code = "KeyR"; return true;
+            case VK_SPACE: key = " "; code = "Space"; return true;
+            default:
+                key = string.Empty;
+                code = string.Empty;
+                return false;
+        }
+    }
+
+    private static bool HasSystemModifiers() =>
+        (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_MENU) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_RWIN) & 0x8000) != 0;
+
+    private static bool IsDesktopForeground()
+    {
+        var hwnd = GetForegroundWindow();
+        return IsDesktopWindow(hwnd);
     }
 
     private int BuildKeyState()
@@ -105,9 +187,11 @@ internal sealed class DesktopWebInputForwarder : IDisposable
         return state;
     }
 
-    private static bool IsCursorOverDesktop(Point pt)
+    private static bool IsCursorOverDesktop(Point pt) =>
+        IsDesktopWindow(WindowFromPoint(new POINT { x = pt.X, y = pt.Y }));
+
+    private static bool IsDesktopWindow(nint hwnd)
     {
-        var hwnd = WindowFromPoint(new POINT { x = pt.X, y = pt.Y });
         if (hwnd == nint.Zero)
             return false;
 
@@ -137,14 +221,19 @@ internal sealed class DesktopWebInputForwarder : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        if (_hookHandle != nint.Zero)
+        if (_mouseHookHandle != nint.Zero)
         {
-            UnhookWindowsHookEx(_hookHandle);
-            _hookHandle = nint.Zero;
+            UnhookWindowsHookEx(_mouseHookHandle);
+            _mouseHookHandle = nint.Zero;
+        }
+        if (_keyHookHandle != nint.Zero)
+        {
+            UnhookWindowsHookEx(_keyHookHandle);
+            _keyHookHandle = nint.Zero;
         }
     }
 
-    private delegate nint LowLevelMouseProc(int nCode, nint wParam, nint lParam);
+    private delegate nint LowLevelHookProc(int nCode, nint wParam, nint lParam);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -164,7 +253,7 @@ internal sealed class DesktopWebInputForwarder : IDisposable
     }
 
     [DllImport("user32.dll", SetLastError = true)]
-    private static extern nint SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, nint hMod, uint dwThreadId);
+    private static extern nint SetWindowsHookEx(int idHook, LowLevelHookProc lpfn, nint hMod, uint dwThreadId);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnhookWindowsHookEx(nint hhk);
@@ -177,6 +266,15 @@ internal sealed class DesktopWebInputForwarder : IDisposable
 
     [DllImport("user32.dll")]
     private static extern nint WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll")]
     private static extern nint GetParent(nint hWnd);

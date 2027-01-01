@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Celestial Solar Dragon</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="dragonCanvas"></canvas>
+
+  <div id="hint" class="hint">
+    Move cursor to guide &bull; Click anywhere for majestic fire breath
+  </div>
+
+  <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Dragon Controls" class="glass-panel toggle-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  </button>
+
+  <div id="settingsPanel" class="glass-panel settings-panel">
+    <div class="panel-header">
+      <span>Magma Obsidian Dragon</span>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Magma Palette</label>
+      <div class="theme-grid">
+        <button data-theme="obsidian" class="theme-btn active" style="background:linear-gradient(135deg,#181010 38%,#ea580c 72%,#fef08a 100%)" title="Volcanic Obsidian &amp; Magma"></button>
+        <button data-theme="inferno" class="theme-btn" style="background:linear-gradient(135deg,#2a0808 38%,#ef4444 72%,#fde047 100%)" title="Crimson Inferno"></button>
+        <button data-theme="amber" class="theme-btn" style="background:linear-gradient(135deg,#1c1208 38%,#f59e0b 72%,#ffffff 100%)" title="Solar Goldforge"></button>
+        <button data-theme="bluefire" class="theme-btn" style="background:linear-gradient(135deg,#09141d 38%,#38bdf8 72%,#fef9c3 100%)" title="Blue Starfire"></button>
+      </div>
+    </div>
+
+    <div class="section-sm">
+      <div class="slider-row">
+        <span class="slider-label">Speed</span>
+        <span id="speedValue" class="slider-val">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.4" max="2.2" step="0.1" value="1.0">
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Dragon Size</span>
+        <span id="sizeValue" class="slider-val">1.00x</span>
+      </div>
+      <input type="range" id="sizeSlider" min="0.6" max="1.6" step="0.05" value="1.0">
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Live Flames &amp; Embers</span>
+      <button id="toggleEmbersBtn" class="switch on" aria-label="Toggle Live Flames and Embers">
+        <span id="embersKnob" class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

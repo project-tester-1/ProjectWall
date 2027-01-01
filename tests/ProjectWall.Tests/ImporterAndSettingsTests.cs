@@ -97,6 +97,55 @@ public class ImporterAndSettingsTests : IDisposable
         Assert.Equal(30, loaded.PlaylistIntervalMinutes);
     }
 
+    [Fact]
+    public void SettingsAndMetadataHelperPersistMonitorSlotsFavoritesTagsAndCollections()
+    {
+        var baseDir = Path.Combine(_tempDir, "app4");
+        var localAppData = Path.Combine(_tempDir, "local4");
+        var paths = new AppPaths(baseDir, localAppData);
+
+        var settings = new AppSettings
+        {
+            MonitorMode = MultiMonitorMode.PerDisplay,
+            LastSavedStaticWallpaperPath = @"C:\wallpapers\static.png",
+            OriginalWindowsWallpaperPath = @"C:\Windows\Web\Wallpaper\Windows\img0.jpg",
+            CustomCollections = ["Space Pack"]
+        };
+        settings.MonitorSlots[0] = new MonitorSlotConfig
+        {
+            Kind = ProjectWall.Core.Media.WallpaperKind.Static,
+            TargetIdOrPath = @"C:\wallpapers\static.png",
+            FitMode = WallpaperFitMode.Fill,
+            OffsetX = -0.5,
+            OffsetY = 0.25,
+            SlideshowEnabled = true,
+            SlideshowIntervalMinutes = 10,
+            SlideshowShuffle = true,
+            SlideshowFilter = "Nature"
+        };
+        var meta = ProjectWall.Core.Media.WallpaperMetadataHelper.GetOrCreateMetadata(settings, "item_1");
+        meta.IsFavorite = true;
+        meta.Tags.Add("Nature");
+        meta.Collections.Add("Space Pack");
+        settings.Save(paths);
+
+        var loaded = AppSettings.Load(paths);
+        Assert.Equal(MultiMonitorMode.PerDisplay, loaded.MonitorMode);
+        Assert.Equal(@"C:\wallpapers\static.png", loaded.LastSavedStaticWallpaperPath);
+        Assert.Equal(@"C:\Windows\Web\Wallpaper\Windows\img0.jpg", loaded.OriginalWindowsWallpaperPath);
+        Assert.True(loaded.MonitorSlots.TryGetValue(0, out var slot0));
+        Assert.Equal(-0.5, slot0!.OffsetX);
+        Assert.Equal(0.25, slot0.OffsetY);
+        Assert.True(slot0.SlideshowEnabled);
+        Assert.Equal("Nature", slot0.SlideshowFilter);
+        Assert.True(loaded.ItemMetadata["item_1"].IsFavorite);
+        Assert.Contains("Space Pack", loaded.CustomCollections);
+
+        Assert.Equal("16:9", ProjectWall.Core.Media.WallpaperMetadataHelper.FormatAspectRatio(3840, 2160));
+        Assert.Equal("4K", ProjectWall.Core.Media.WallpaperMetadataHelper.FormatQualityBadge(3840, 2160));
+        Assert.Equal("21:9", ProjectWall.Core.Media.WallpaperMetadataHelper.FormatAspectRatio(3440, 1440));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

@@ -1397,28 +1397,31 @@ internal sealed class ShaderEffectPresenter : IDisposable
                 float wingBoneMask = smoothstep(0.0020, 0.0004, dWingBoneMin);
                 float headMask = smoothstep(0.0024, 0.0005, dHeadAll);
 
-                float3 deepSteelBlue = lerp(float3(0.09, 0.38, 0.88), AccentColor.rgb, 0.25);
-                float3 electricCyan = float3(0.36, 0.90, 1.00);
-                float3 coreWhite = float3(0.95, 0.99, 1.00);
+                float3 deepCobalt = lerp(float3(0.06, 0.22, 0.68), AccentColor.rgb, 0.20);
+                float3 electricBlue = float3(0.28, 0.68, 1.00);
+                float3 royalViolet = float3(0.62, 0.26, 0.96);
+                float3 goldAccent = float3(0.99, 0.88, 0.28);
+                float3 coreWhite = float3(0.98, 0.99, 1.00);
 
-                // Translucent glowing wing membrane + bioluminescent spine aura
+                // Translucent glowing wing membrane (15% violet inner -> 80% cobalt outer) + spine aura
                 float dMinAll = min(min(dSpineMin, dPlatesMin), min(dWingBoneMin, dHeadAll));
                 float glow = exp(-max(0.0, dMinAll) * 58.0) * 0.42 + nodeGlow * 0.28 + wingAura * 0.26;
-                col += deepSteelBlue * glow * Intensity;
-                col += lerp(deepSteelBlue * 0.85, electricCyan, wingMembrane * 0.55) * wingMembrane * 0.95 * Intensity;
-                col += lerp(electricCyan, coreWhite, 0.45) * wingEdgeGlow * 0.65 * Intensity;
+                col += lerp(deepCobalt, royalViolet, saturate(nodeGlow * 0.65)) * glow * Intensity;
+                col += lerp(deepCobalt * 0.95, royalViolet, saturate(wingMembrane * 0.72)) * wingMembrane * 0.98 * Intensity;
+                col += lerp(electricBlue, goldAccent, 0.35) * wingEdgeGlow * 0.68 * Intensity;
 
                 float combined = saturate(max(max(spineMask, plateMask), max(wingBoneMask, headMask)));
                 float edgeRim = exp(-abs(dMinAll) * 420.0);
-                float3 bodyCol = lerp(deepSteelBlue * (0.75 + 0.35 * plateShade), electricCyan, saturate(spineMask * 0.55 + wingBoneMask * 0.45 + edgeRim * 0.65));
-                bodyCol = lerp(bodyCol, coreWhite, saturate(spineMask * 0.48 + headMask * 0.38 + wingBoneMask * 0.22));
+                float3 bodyCol = lerp(deepCobalt * (0.72 + 0.38 * plateShade), electricBlue, saturate(edgeRim * 0.72 + wingBoneMask * 0.45));
+                bodyCol = lerp(bodyCol, royalViolet, saturate(spineMask * 0.62));
+                bodyCol = lerp(bodyCol, coreWhite, saturate(spineMask * 0.32 + headMask * 0.24));
                 col = lerp(col, bodyCol * Intensity, combined);
-                col = lerp(col, coreWhite * 1.15, eyeMask);
+                col = lerp(col, goldAccent * 1.15, eyeMask);
 
                 // Subtle continuous electric crackle hugging the silhouette + periodic lightning bursts
                 float arcNoise = hash21(floor(p * 110.0) + floor(Time * 18.0));
                 float rimSparkle = exp(-abs(dMinAll) * 140.0) * step(0.93, arcNoise);
-                col += lerp(electricCyan, coreWhite, 0.65) * rimSparkle * 0.55 * Intensity;
+                col += lerp(goldAccent, coreWhite, 0.55) * rimSparkle * 0.55 * Intensity;
 
                 if (boltEnv > 0.02) {
                     float activeSeed = (ClickAge < lAge) ? floor(ClickAge * 18.0) + 7.1 : lSeed + floor(lAge * 16.0);
@@ -1433,7 +1436,7 @@ internal sealed class ShaderEffectPresenter : IDisposable
                     }
                     float boltCore = smoothstep(0.0042, 0.0008, dBolts);
                     float boltHalo = exp(-dBolts * 58.0);
-                    col += lerp(electricCyan, coreWhite, boltCore) * (boltCore * 1.45 + boltHalo * 0.72) * boltEnv * Intensity;
+                    col += lerp(goldAccent, coreWhite, boltCore) * (boltCore * 1.45 + boltHalo * 0.72) * boltEnv * Intensity;
 
                     [unroll]
                     for (int spk = 0; spk < 8; spk++) {
@@ -1442,7 +1445,7 @@ internal sealed class ShaderEffectPresenter : IDisposable
                         float sr = (0.03 + 0.14 * saturate(lAge * 2.2)) * (0.4 + hash21(float2(activeSeed, (float)spk)));
                         float2 spPos = spOrigin + float2(cos(sa), sin(sa)) * sr;
                         float sdSpark = length(p - spPos);
-                        col += lerp(electricCyan, coreWhite, 0.65) * exp(-sdSpark * 150.0) * boltEnv * 1.2 * Intensity;
+                        col += lerp(goldAccent, coreWhite, 0.60) * exp(-sdSpark * 150.0) * boltEnv * 1.2 * Intensity;
                     }
                 }
 

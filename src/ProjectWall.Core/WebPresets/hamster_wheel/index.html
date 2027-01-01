@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Hamster Wheel</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="hamsterCanvas"></canvas>
+
+  <div id="hint" class="hint">
+    Click cage to drop seeds &bull; Click hamster to pet &bull; Click wheel or water bottle to interact
+  </div>
+
+  <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Room &amp; Hamster Controls" class="glass-panel toggle-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  </button>
+
+  <div id="settingsPanel" class="glass-panel settings-panel">
+    <div class="panel-header">
+      <span>Hamster Studio</span>
+      <span id="moodBadge" class="mood-badge">RUNNING</span>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Room Theme</label>
+      <div class="preset-grid" id="roomGrid">
+        <button data-room="dusk" class="preset-btn active" type="button">Dusk</button>
+        <button data-room="morning" class="preset-btn" type="button">Morning</button>
+        <button data-room="midnight" class="preset-btn" type="button">Midnight</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Hamster Companion</label>
+      <div class="preset-grid" id="hamsterGrid">
+        <button data-ham="pip" class="preset-btn active" type="button">Pip</button>
+        <button data-ham="mochi" class="preset-btn" type="button">Mochi</button>
+        <button data-ham="cocoa" class="preset-btn" type="button">Cocoa</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Wheel Color</label>
+      <div class="wheel-grid" id="wheelGrid">
+        <button data-wheel="rose" class="wheel-btn active" type="button" style="background:#f472b6" title="Blossom Rose"></button>
+        <button data-wheel="mint" class="wheel-btn" type="button" style="background:#34d399" title="Fresh Mint"></button>
+        <button data-wheel="sky" class="wheel-btn" type="button" style="background:#38bdf8" title="Sky Pastel"></button>
+        <button data-wheel="honey" class="wheel-btn" type="button" style="background:#fbbf24" title="Honey Gold"></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Hamster Size</span>
+        <span id="sizeValue" class="slider-val">1.00x</span>
+      </div>
+      <input type="range" id="sizeSlider" min="0.75" max="1.35" step="0.05" value="1.0">
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Run Energy</span>
+        <span id="speedValue" class="slider-val">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.5" max="1.8" step="0.1" value="1.0">
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Warm Lamp &amp; Motes</span>
+      <button id="toggleLampBtn" class="switch on" type="button" aria-label="Toggle Warm Lamp">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Squeak &amp; Wheel SFX</span>
+      <button id="toggleSfxBtn" class="switch on" type="button" aria-label="Toggle Sound FX">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

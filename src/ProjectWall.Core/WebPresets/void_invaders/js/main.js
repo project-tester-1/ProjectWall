@@ -284,7 +284,7 @@
     stepIdx++;
   }
 
-  let manualMode = false, lastManualInput = 0;
+  let manualMode = true, lastManualInput = 0;
   let score = 0, highScore = 0, wave = 1, lives = DIFF[difficulty].lives;
   let playerX = VW * 0.5, targetPlayerX = VW * 0.5, invulnTimer = 0, rapidTimer = 0, spreadTimer = 0;
   let fireCooldown = 0, animFrame = 0, animTimer = 0, gameOverTimer = 0;
@@ -364,7 +364,7 @@
   const diffBtns = Array.from(document.querySelectorAll('.d-btn'));
 
   function syncHud() {
-    modeBtn.textContent = manualMode ? 'AUTO (MANUAL)' : 'CLICK TO PLAY';
+    modeBtn.textContent = manualMode ? 'MODE: HUMAN' : 'MODE: AUTO AI';
     modeBtn.classList.toggle('manual', manualMode);
     for (const b of diffBtns) b.classList.toggle('active', b.dataset.d === difficulty);
   }
@@ -507,11 +507,6 @@
       if (gameOverTimer <= 0) {
         spawnWave(true);
       }
-    }
-
-    if (manualMode && now - lastManualInput > 20000) {
-      manualMode = false;
-      syncHud();
     }
 
     if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);

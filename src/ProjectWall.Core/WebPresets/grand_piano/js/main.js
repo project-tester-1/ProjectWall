@@ -66,7 +66,8 @@
   let toneIdx = 0, masterVol = 0.75;
   let metroTimer = null, metroBpm = 110;
   let audioCtx = null, masterGain = null, delayNode = null;
-  const activeVoices = new Map(), keyEls = new Map(), sparks = [];
+  let activeVoices = new Map(), keyEls = new Map(), sparks = [];
+  let auraRunning = false;
 
   function syncLcdFlags() {
     document.getElementById('lcdTone').textContent = TONES[toneIdx].label;
@@ -118,6 +119,10 @@
         vx: (Math.random() - 0.5) * 0.9, vy: -1.4 - Math.random() * 2.2,
         life: 1, col, sz: 2 + Math.random() * 3
       });
+    }
+    if (!auraRunning) {
+      auraRunning = true;
+      requestAnimationFrame(auraLoop);
     }
   }
 
@@ -341,6 +346,10 @@
 
   function auraLoop() {
     actx.clearRect(0, 0, W, H);
+    if (sparks.length === 0) {
+      auraRunning = false;
+      return;
+    }
     actx.globalCompositeOperation = 'lighter';
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
@@ -354,5 +363,4 @@
     actx.globalAlpha = 1;
     requestAnimationFrame(auraLoop);
   }
-  auraLoop();
 })();

@@ -2,8 +2,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using ProjectWall.Core;
 using ProjectWall.Core.Media;
 using ProjectWall.Core.Storage;
+using ProjectWall.Renderer.Optimization;
 using ProjectWall.Renderer.Win32;
 
 namespace ProjectWall.Renderer.Rendering;
@@ -19,6 +21,8 @@ internal sealed class WebWallpaperHost : IDisposable
     private int _loadGeneration;
     private int _pauseGeneration;
     private int _hostSeq;
+    private int _fpsCap = AppDefaults.FpsCap;
+    private bool _turboMode;
     private bool _initialized;
     private bool _isSuspended;
     private bool _disposed;
@@ -116,6 +120,8 @@ internal sealed class WebWallpaperHost : IDisposable
             {
             }
 
+            _ = Task.Run(ResourceWatchdog.TrimProcessMemory);
+
             // If resumed while TrySuspendAsync was in flight, reload so WebView2 never stays stuck suspended.
             if (!_disposed && !_isSuspended && pauseGen != _pauseGeneration && _lastEntry is not null)
                 await LoadAsync(_lastEntry);
@@ -125,7 +131,19 @@ internal sealed class WebWallpaperHost : IDisposable
             _webView.Visible = true;
             _cachedRenderHwnd = nint.Zero;
             if (_webView.CoreWebView2.IsSuspended && _lastEntry is not null)
+            {
                 await LoadAsync(_lastEntry);
+            }
+            else
+            {
+                try
+                {
+                    await _webView.CoreWebView2.ExecuteScriptAsync("window.__pwResumeCheck && window.__pwResumeCheck();");
+                }
+                catch
+                {
+                }
+            }
         }
     }
 
@@ -172,6 +190,25 @@ internal sealed class WebWallpaperHost : IDisposable
         return _initTask ??= InitializeCoreAsync();
     }
 
+    public async Task SetPerformanceConfigAsync(int fpsCap, bool turboMode)
+    {
+        _fpsCap = Math.Clamp(fpsCap, 5, 120);
+        _turboMode = turboMode;
+        if (_disposed || !_initialized || _isSuspended || _webView.CoreWebView2 is null)
+            return;
+
+        try
+        {
+            var script = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"window.__pwSetPerf && window.__pwSetPerf({_fpsCap},{(_turboMode ? "true" : "false")});");
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+        }
+    }
+
     public async Task SetInteractiveParamsAsync(double speed, double intensity, bool cursorReactive)
     {
         _pendingInteractiveParams = (speed, intensity, cursorReactive);
@@ -183,6 +220,23 @@ internal sealed class WebWallpaperHost : IDisposable
             var script = string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"window.__pwInteractive && window.__pwInteractive({speed:F2},{intensity:F2},{(cursorReactive ? "true" : "false")});");
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+        }
+    }
+
+    public async Task DispatchGameKeyAsync(string key, string? code = null)
+    {
+        if (_disposed || !_initialized || _isSuspended || _webView.CoreWebView2 is null)
+            return;
+
+        try
+        {
+            var keyJson = System.Text.Json.JsonSerializer.Serialize(key);
+            var codeJson = System.Text.Json.JsonSerializer.Serialize(code ?? key);
+            var script = $"window.dispatchEvent(new KeyboardEvent('keydown',{{key:{keyJson},code:{codeJson},bubbles:true}}));";
             await _webView.CoreWebView2.ExecuteScriptAsync(script);
         }
         catch
@@ -216,7 +270,19 @@ internal sealed class WebWallpaperHost : IDisposable
 
     private async Task InitializeCoreAsync()
     {
-        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        const string browserArgs =
+            "--autoplay-policy=no-user-gesture-required " +
+            "--disable-background-networking " +
+            "--disable-component-update " +
+            "--disable-sync " +
+            "--disable-domain-reliability " +
+            "--no-pings " +
+            "--disable-features=msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,InterestFeedContentSuggestions " +
+            "--disk-cache-size=10485760 " +
+            "--media-cache-size=10485760 " +
+            "--js-flags=--max-old-space-size=128";
+
+        var options = new CoreWebView2EnvironmentOptions(browserArgs);
         var env = await CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
             userDataFolder: _paths.WebView2ProfileDir,
@@ -234,6 +300,14 @@ internal sealed class WebWallpaperHost : IDisposable
         core.Settings.IsWebMessageEnabled = false;
         core.Settings.IsGeneralAutofillEnabled = false;
         core.Settings.IsPasswordAutosaveEnabled = false;
+        core.Settings.IsSwipeNavigationEnabled = false;
+        core.Settings.IsPinchZoomEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+        core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildPerfBootstrapScript(_fpsCap, _turboMode));
+        if (_disposed || _webView.CoreWebView2 is null)
+            return;
 
         core.NewWindowRequested += OnNewWindowRequested;
         core.NavigationCompleted += OnNavigationCompleted;
@@ -241,6 +315,95 @@ internal sealed class WebWallpaperHost : IDisposable
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnWebResourceRequested;
         _initialized = true;
+    }
+
+    private static string BuildPerfBootstrapScript(int fpsCap, bool turboMode)
+    {
+        var cap = Math.Clamp(fpsCap, 5, 120);
+        var turbo = turboMode ? "true" : "false";
+        return $$"""
+            (() => {
+              if (window.__pwPerfInstalled) return;
+              window.__pwPerfInstalled = true;
+              const nativeDpr = window.devicePixelRatio || 1;
+              let fpsCap = {{cap}};
+              let turbo = {{turbo}};
+              function effectiveDpr() {
+                return Math.min(nativeDpr, turbo ? 0.85 : 1.25);
+              }
+              try {
+                Object.defineProperty(window, 'devicePixelRatio', {
+                  configurable: true,
+                  get() { return effectiveDpr(); }
+                });
+              } catch {}
+              const origRaf = window.requestAnimationFrame.bind(window);
+              let nextId = 1;
+              let queue = [];
+              let timerId = 0;
+              let rafScheduled = false;
+              let lastTick = 0;
+              function scheduleNext(remainingMs) {
+                if (rafScheduled || timerId || queue.length === 0) return;
+                if (remainingMs > 12) {
+                  timerId = setTimeout(() => {
+                    timerId = 0;
+                    if (!rafScheduled && queue.length > 0) {
+                      rafScheduled = true;
+                      origRaf(flush);
+                    }
+                  }, Math.floor(remainingMs - 6));
+                } else {
+                  rafScheduled = true;
+                  origRaf(flush);
+                }
+              }
+              function flush(now) {
+                rafScheduled = false;
+                const capNow = turbo ? Math.min(fpsCap, 24) : fpsCap;
+                const minMs = capNow > 0 ? (1000 / capNow) : 0;
+                const elapsed = now - lastTick;
+                if (minMs > 0 && lastTick > 0 && elapsed < minMs - 1.5) {
+                  scheduleNext(minMs - elapsed);
+                  return;
+                }
+                lastTick = now;
+                const batch = queue;
+                queue = [];
+                for (let i = 0; i < batch.length; i++) {
+                  const item = batch[i];
+                  if (!item.cancelled) {
+                    try { item.fn(now); } catch {}
+                  }
+                }
+              }
+              window.requestAnimationFrame = function(fn) {
+                const id = nextId++;
+                queue.push({ id, fn, cancelled: false });
+                const capNow = turbo ? Math.min(fpsCap, 24) : fpsCap;
+                const minMs = capNow > 0 ? (1000 / capNow) : 0;
+                const elapsed = performance.now() - lastTick;
+                scheduleNext(lastTick > 0 && minMs > elapsed ? (minMs - elapsed) : 0);
+                return id;
+              };
+              window.cancelAnimationFrame = function(id) {
+                for (let i = 0; i < queue.length; i++) {
+                  if (queue[i].id === id) {
+                    queue[i].cancelled = true;
+                    break;
+                  }
+                }
+              };
+              window.__pwSetPerf = function(newCap, newTurbo) {
+                const prevTurbo = turbo;
+                if (typeof newCap === 'number' && newCap >= 5 && newCap <= 120) fpsCap = newCap;
+                if (typeof newTurbo === 'boolean') turbo = newTurbo;
+                if (prevTurbo !== turbo) {
+                  try { window.dispatchEvent(new Event('resize')); } catch {}
+                }
+              };
+            })();
+            """;
     }
 
     private async void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
@@ -261,10 +424,12 @@ internal sealed class WebWallpaperHost : IDisposable
 
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
-        if (!e.IsSuccess || _pendingInteractiveParams is not { } p)
+        if (!e.IsSuccess)
             return;
 
-        await SetInteractiveParamsAsync(p.Speed, p.Intensity, p.CursorReactive);
+        await SetPerformanceConfigAsync(_fpsCap, _turboMode);
+        if (_pendingInteractiveParams is { } p)
+            await SetInteractiveParamsAsync(p.Speed, p.Intensity, p.CursorReactive);
     }
 
     private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -288,6 +453,20 @@ internal sealed class WebWallpaperHost : IDisposable
                 StatusCode: 403,
                 ReasonPhrase: "Blocked by ProjectWall Offline Sandbox",
                 Headers: string.Empty);
+        }
+    }
+
+    public void DetachFromHost()
+    {
+        try
+        {
+            if (!_webView.IsDisposed)
+                _webView.Visible = false;
+            if (!_hostWindow.IsDisposed && _hostWindow.Controls.Contains(_webView))
+                _hostWindow.Controls.Remove(_webView);
+        }
+        catch
+        {
         }
     }
 

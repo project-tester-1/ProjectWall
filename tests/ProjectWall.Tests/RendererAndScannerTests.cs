@@ -78,6 +78,8 @@ public class RendererAndScannerTests : IDisposable
             await Task.WhenAll(tasks);
             Assert.Equal(0.0, watchdog.SampleGpuPercent());
         }
+
+        Assert.True(ResourceWatchdog.SampleProcessTreeMemoryMb() > 0.0);
     }
 
     [Fact]
@@ -98,6 +100,12 @@ public class RendererAndScannerTests : IDisposable
         var (fillSrc, fillDst) = D3D11Presenter.ComputeFitRects(1920, 1080, 1000, 1000, WallpaperFitMode.Fill);
         Assert.Equal(new Rectangle(420, 0, 1080, 1080), fillSrc);
         Assert.Equal(new Rectangle(0, 0, 1000, 1000), fillDst);
+
+        var (panLeftSrc, _) = D3D11Presenter.ComputeFitRects(1920, 1080, 1000, 1000, WallpaperFitMode.Fill, offsetX: -1.0, offsetY: 0.0);
+        Assert.Equal(new Rectangle(0, 0, 1080, 1080), panLeftSrc);
+
+        var (panRightSrc, _) = D3D11Presenter.ComputeFitRects(1920, 1080, 1000, 1000, WallpaperFitMode.Fill, offsetX: 1.0, offsetY: 0.0);
+        Assert.Equal(new Rectangle(840, 0, 1080, 1080), panRightSrc);
     }
 
     [Fact]

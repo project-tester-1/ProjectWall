@@ -106,7 +106,63 @@
     { x: 0.49, y: 0.76, r: 38, a: 3.8,  ph: 4.2, hasLotus: false, lotusCol: '#fdf2f8' },
     { x: 0.84, y: 0.52, r: 50, a: 5.1,  ph: 5.1, hasLotus: false, lotusCol: '#f472b6' },
     { x: 0.90, y: 0.26, r: 32, a: 2.9,  ph: 2.2, hasLotus: false, lotusCol: '#f472b6' }
-  ].map(p => ({ ...p, px: p.x, py: p.y }));
+  ].map(p => {
+    const padSize = Math.ceil((p.r + 12) * 2);
+    const sp = document.createElement('canvas');
+    sp.width = padSize;
+    sp.height = padSize;
+    const pctx = sp.getContext('2d');
+    const cxy = padSize * 0.5;
+    pctx.translate(cxy, cxy);
+    pctx.fillStyle = 'rgba(1, 10, 10, 0.38)';
+    pctx.beginPath(); pctx.moveTo(5, 6); pctx.arc(5, 6, p.r, 0.16, Math.PI * 2 - 0.16); pctx.closePath(); pctx.fill();
+
+    const lg = pctx.createRadialGradient(-p.r * 0.2, -p.r * 0.2, 2, 0, 0, p.r);
+    lg.addColorStop(0, '#4ade80');
+    lg.addColorStop(0.55, '#22a34a');
+    lg.addColorStop(1, '#125c2b');
+    pctx.fillStyle = lg;
+    pctx.beginPath(); pctx.moveTo(0, 0); pctx.arc(0, 0, p.r, 0.16, Math.PI * 2 - 0.16); pctx.closePath(); pctx.fill();
+
+    pctx.strokeStyle = 'rgba(187, 247, 208, 0.22)';
+    pctx.lineWidth = 1;
+    for (let v = 0; v < 9; v++) {
+      const va = 0.36 + (v / 9) * (Math.PI * 2 - 0.72);
+      pctx.beginPath(); pctx.moveTo(0, 0); pctx.lineTo(Math.cos(va) * p.r * 0.86, Math.sin(va) * p.r * 0.86); pctx.stroke();
+    }
+
+    if (p.hasLotus) {
+      for (let layer = 0; layer < 2; layer++) {
+        const count = layer === 0 ? 10 : 7;
+        const pr = layer === 0 ? p.r * 0.42 : p.r * 0.26;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + layer * 0.32;
+          pctx.save(); pctx.rotate(a);
+          pctx.fillStyle = layer === 0 ? p.lotusCol : '#fce7f3';
+          pctx.beginPath();
+          pctx.ellipse(pr * 0.65, 0, pr * 0.68, pr * 0.30, 0, 0, Math.PI * 2);
+          pctx.fill();
+          pctx.restore();
+        }
+      }
+      pctx.fillStyle = '#fde047';
+      pctx.beginPath(); pctx.arc(0, 0, p.r * 0.12, 0, Math.PI * 2); pctx.fill();
+    }
+    return { ...p, px: p.x, py: p.y, sprite: sp, half: cxy };
+  });
+
+  const lanternGlowSprite = (() => {
+    const off = document.createElement('canvas');
+    off.width = 184; off.height = 184;
+    const gctx = off.getContext('2d');
+    const g = gctx.createRadialGradient(92, 92, 4, 92, 92, 92);
+    g.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
+    g.addColorStop(0.45, 'rgba(245, 158, 11, 0.13)');
+    g.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, 184, 184);
+    return off;
+  })();
 
   // Drifting autumn maple leaves (Momiji)
   const leaves = Array.from({ length: 12 }, (_, i) => ({
@@ -313,41 +369,7 @@
     ctx.save();
     ctx.translate(px + bobX, py + bobY);
     ctx.rotate(p.a + Math.sin(t * 0.35 + p.ph) * 0.04);
-
-    ctx.fillStyle = 'rgba(1, 10, 10, 0.38)';
-    ctx.beginPath(); ctx.moveTo(5, 6); ctx.arc(5, 6, p.r, 0.16, Math.PI * 2 - 0.16); ctx.closePath(); ctx.fill();
-
-    const lg = ctx.createRadialGradient(-p.r * 0.2, -p.r * 0.2, 2, 0, 0, p.r);
-    lg.addColorStop(0, '#4ade80');
-    lg.addColorStop(0.55, '#22a34a');
-    lg.addColorStop(1, '#125c2b');
-    ctx.fillStyle = lg;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, p.r, 0.16, Math.PI * 2 - 0.16); ctx.closePath(); ctx.fill();
-
-    ctx.strokeStyle = 'rgba(187, 247, 208, 0.22)';
-    ctx.lineWidth = 1;
-    for (let v = 0; v < 9; v++) {
-      const va = 0.36 + (v / 9) * (Math.PI * 2 - 0.72);
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(va) * p.r * 0.86, Math.sin(va) * p.r * 0.86); ctx.stroke();
-    }
-
-    if (p.hasLotus) {
-      for (let layer = 0; layer < 2; layer++) {
-        const count = layer === 0 ? 10 : 7;
-        const pr = layer === 0 ? p.r * 0.42 : p.r * 0.26;
-        for (let i = 0; i < count; i++) {
-          const a = (i / count) * Math.PI * 2 + layer * 0.32;
-          ctx.save(); ctx.rotate(a);
-          ctx.fillStyle = layer === 0 ? p.lotusCol : '#fce7f3';
-          ctx.beginPath();
-          ctx.ellipse(pr * 0.65, 0, pr * 0.68, pr * 0.30, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath(); ctx.arc(0, 0, p.r * 0.12, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.drawImage(p.sprite, -p.half, -p.half);
     ctx.restore();
   }
 
@@ -383,12 +405,9 @@
 
     // Warm water glow reflection
     ctx.save();
-    const glow = ctx.createRadialGradient(lx, ly + 8, 4, lx, ly + 8, 92);
-    glow.addColorStop(0, `rgba(251, 191, 36, ${0.32 * flicker})`);
-    glow.addColorStop(0.45, `rgba(245, 158, 11, ${0.12 * flicker})`);
-    glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath(); ctx.arc(lx, ly + 8, 92, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = flicker;
+    ctx.drawImage(lanternGlowSprite, lx - 92, ly + 8 - 92);
+    ctx.globalAlpha = 1;
 
     // Base & pedestal
     ctx.fillStyle = '#525754';

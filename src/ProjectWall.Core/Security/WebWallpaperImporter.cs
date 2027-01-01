@@ -162,15 +162,18 @@ public static class WebWallpaperImporter
             }
 
             var scan = LocalMalwareScanner.ScanDirectory(stageDir);
+            var bundleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{id}|{totalBytes}|{stagedFiles.Count}"))).ToLowerInvariant();
             if (scan.Outcome == AvScanOutcome.ThreatQuarantined)
             {
                 TryDeleteDirectory(stageDir);
+                ValidationHistoryStore.RecordEvent(paths, title, ValidationResultKind.Quarantined, scan.Outcome, scan.Message, bundleHash, totalBytes, "WebBundle");
                 return new WebWallpaperImportResult(false, $"Blocked by Windows Defender: {scan.Message}");
             }
 
             if (scan.Outcome == AvScanOutcome.ScannerUnavailable && !allowUnscanned)
             {
                 TryDeleteDirectory(stageDir);
+                ValidationHistoryStore.RecordEvent(paths, title, ValidationResultKind.Rejected, scan.Outcome, scan.Message, bundleHash, totalBytes, "WebBundle");
                 return new WebWallpaperImportResult(false, $"Import blocked by security policy: {scan.Message}");
             }
 
@@ -207,6 +210,7 @@ public static class WebWallpaperImporter
                 ScanNote: scan.Message);
 
             store.AddOrUpdate(entry);
+            ValidationHistoryStore.RecordEvent(paths, title, ValidationResultKind.Clean, scan.Outcome, scan.Message, bundleHash, totalBytes, "WebBundle");
             return new WebWallpaperImportResult(true, $"Imported '{title}' ({stagedFiles.Count} files).", entry);
         }
         catch (Exception ex)

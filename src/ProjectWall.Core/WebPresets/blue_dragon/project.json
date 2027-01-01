@@ -1,7 +1,8 @@
 {
   "title": "Blue Lightning Dragon",
-  "description": "38-segment IK skeletal lightning dragon with flapping translucent wings, crackling arcs, energy trails, and click lightning bursts.",
+  "description": "40-segment armored storm-cobalt Thunder Dragon with violet plasma core, 4-spar wings, gold lightning arcs, and cursor-guided flight.",
   "type": "web",
   "file": "index.html",
+  "preview": "preview.png",
   "tags": ["Interactive", "Creature", "Lightning"]
 }

@@ -46,8 +46,13 @@ internal sealed partial class DesktopHostWindow : Form
     protected override void SetVisibleCore(bool value)
     {
         base.SetVisibleCore(value);
-        if (value && IsHandleCreated && _workerWHandle != IntPtr.Zero)
-            EnsureBehindShellDefView();
+        if (value && IsHandleCreated)
+        {
+            if (_workerWHandle == IntPtr.Zero || !IsWindow(_workerWHandle))
+                AttachToDesktop(_lastTargetBounds);
+            else
+                EnsureBehindShellDefView();
+        }
     }
 
     protected override CreateParams CreateParams
@@ -108,17 +113,20 @@ internal sealed partial class DesktopHostWindow : Form
     private void EnsureBehindShellDefView()
     {
         var insertAfter = ResolveInsertAfter(_workerWHandle);
-        if (insertAfter != IntPtr.Zero)
+        if (insertAfter == IntPtr.Zero)
         {
-            SetWindowPos(
-                Handle,
-                insertAfter,
-                0,
-                0,
-                0,
-                0,
-                SwpNoActivate | SwpNoMove | SwpNoSize);
+            // Never pass IntPtr.Zero (HWND_TOP) or desktop icons would be covered.
+            insertAfter = new IntPtr(1); // HWND_BOTTOM
         }
+
+        SetWindowPos(
+            Handle,
+            insertAfter,
+            0,
+            0,
+            0,
+            0,
+            SwpNoActivate | SwpNoMove | SwpNoSize);
     }
 
     private static IntPtr ResolveInsertAfter(IntPtr parentHandle)
@@ -179,6 +187,10 @@ internal sealed partial class DesktopHostWindow : Form
 
     [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial uint RegisterWindowMessage(string lpString);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindow(IntPtr hWnd);
 
     [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr FindWindow(string lpClassName, string? lpWindowName);

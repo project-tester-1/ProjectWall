@@ -23,7 +23,7 @@ public sealed class WatchdogPolicy
 
 public sealed class WatchdogEvaluator
 {
-    private readonly WatchdogPolicy _policy;
+    private WatchdogPolicy _policy;
     private DateTimeOffset? _highLoadStart;
     private DateTimeOffset? _pausedAt;
     private int _ramBreachCount;
@@ -34,6 +34,12 @@ public sealed class WatchdogEvaluator
     public WatchdogEvaluator(WatchdogPolicy? policy = null)
     {
         _policy = policy ?? new WatchdogPolicy();
+    }
+
+    public void UpdatePolicy(WatchdogPolicy policy)
+    {
+        _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        ResetRamStop();
     }
 
     public void ResetRamStop()

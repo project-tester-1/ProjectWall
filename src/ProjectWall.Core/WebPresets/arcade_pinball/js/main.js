@@ -17,7 +17,7 @@
 
   let W = 1, H = 1, dpr = 1;
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.25, window.devicePixelRatio || 1);
     W = Math.max(320, window.innerWidth);
     H = Math.max(240, window.innerHeight);
     c.width = Math.max(1, Math.round(W * dpr));
@@ -53,7 +53,7 @@
     } catch {}
   }
 
-  let autoPilot = true;
+  let autoPilot = false;
   let lastMouseInput = 0;
   let keys = { left: false, right: false };
   let score = 0, level = 1, lives = DIFF_CFG[difficulty].lives, combo = 0, shake = 0;
@@ -269,11 +269,6 @@
   function loop(now) {
     const dt = Math.min(0.032, Math.max(0.004, (now - lastT) / 1000));
     lastT = now;
-
-    if (!autoPilot && now - lastMouseInput > 20000) {
-      autoPilot = true;
-      syncHud();
-    }
 
     if (wideTimer > 0) wideTimer = Math.max(0, wideTimer - dt);
     if (laserTimer > 0) {

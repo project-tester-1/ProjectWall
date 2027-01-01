@@ -1,0 +1,12 @@
+﻿{
+    "title":  "Emerald Serpent",
+    "description":  "Retro olive-matrix CRT snake arcade with hollow-square grid cells, smart autonomous AI, cursor/keyboard play, and chiptune SFX.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Interactive",
+                 "Arcade",
+                 "Game"
+             ]
+}

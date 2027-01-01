@@ -1,8 +1,13 @@
-{
-  "title": "Void Squadron Invaders",
-  "description": "Clean-room pixel arcade shooter with autonomous AI pilot or mouse control, Command Dreadnought disintegration beam, chiptune WebAudio, CRT filters, and Easy/Normal/Hard modes.",
-  "type": "web",
-  "file": "index.html",
-  "preview": "preview.png",
-  "tags": ["Interactive", "Retro", "Arcade", "Game"]
+﻿{
+    "title":  "Nebula Star Squadron",
+    "description":  "Clean-room pixel arcade shooter with autonomous AI pilot or mouse control, Command Dreadnought disintegration beam, chiptune WebAudio, CRT filters, and Easy/Normal/Hard modes.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Interactive",
+                 "Retro",
+                 "Arcade",
+                 "Game"
+             ]
 }

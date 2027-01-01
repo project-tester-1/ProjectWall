@@ -32,7 +32,13 @@ public sealed record RendererDiagnostics(
     string ActiveWallpaper,
     string LastError,
     int FpsCap,
-    bool PhysicsEnabled);
+    bool PhysicsEnabled,
+    double CurrentFps = 0,
+    long UptimeSeconds = 0,
+    string Engine = "None",
+    string PauseReason = "None",
+    DateTimeOffset? LastRestartUtc = null,
+    IReadOnlyList<string>? ErrorHistory = null);
 
 public sealed record IpcRequest(IpcCommandType Command, string? Payload = null);
 public sealed record IpcResponse(bool Ok, string Message);
@@ -46,6 +52,12 @@ public static class IpcProtocol
     {
         var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
         return $"{AppDefaults.TemporaryName}.IPC.{sid}";
+    }
+
+    public static string GetUiShutdownEventName()
+    {
+        var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
+        return $@"Local\{AppDefaults.TemporaryName}.UiShutdown.{sid}";
     }
 
     public static bool TryValidateRequest(IpcRequest? request, out string error)
@@ -309,8 +321,18 @@ public static class IpcProtocol
         if (Encoding.UTF8.GetByteCount(json) > MaxRequestBytes)
             return new IpcResponse(false, "IPC request exceeds maximum allowed size.");
 
+        var timeoutMs = request.Command switch
+        {
+            IpcCommandType.ApplyWallpaper
+            or IpcCommandType.ApplyWebWallpaper
+            or IpcCommandType.ApplyInteractivePreset
+            or IpcCommandType.ApplyDynamicScene
+            or IpcCommandType.ReloadSettings => 12000,
+            _ => 3000
+        };
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(2000));
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(timeoutMs));
 
         try
         {

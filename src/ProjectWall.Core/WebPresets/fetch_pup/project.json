@@ -1,0 +1,8 @@
+{
+  "title": "Fetch Pup Meadow",
+  "description": "Interactive illustrated puppy playing fetch across 3 scenic presets (Golden Meadow, Coastal Boardwalk, Lantern Park) with 3 pup breeds, ball physics, petting, and naps.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Interactive", "Cute", "Nature", "Pups"]
+}

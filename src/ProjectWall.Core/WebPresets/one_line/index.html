@@ -1,0 +1,49 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Circuit Trace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="bg"></canvas>
+
+  <div class="hud-top">
+    <div class="diff-group" id="diffGroup">
+      <button class="seg-btn" data-d="Easy">EASY</button>
+      <button class="seg-btn active" data-d="Normal">NORMAL</button>
+      <button class="seg-btn" data-d="Hard">HARD</button>
+    </div>
+    <div class="sep"></div>
+    <button class="pill-btn" id="typeBtn">MODE: MIXED</button>
+    <button class="pill-btn" id="autoBtn">AUTO: OFF</button>
+    <button class="pill-btn" id="muteBtn">SFX: ON</button>
+  </div>
+
+  <div class="game-shell">
+    <div class="top-meta">
+      <div class="streak-wrap">
+        <span class="dot"></span>
+        <span id="streakLabel">START YOUR STREAK</span>
+        <span class="lv-badge" id="levelLabel">LV 01</span>
+      </div>
+      <div class="timer" id="timerLabel">0:00</div>
+    </div>
+
+    <div class="board-frame" id="boardFrame">
+      <canvas id="board"></canvas>
+    </div>
+
+    <div class="controls-bar">
+      <button class="ctrl-btn" id="undoBtn">UNDO</button>
+      <button class="ctrl-btn" id="hintBtn">HINT</button>
+      <button class="ctrl-btn" id="clearBtn">CLEAR</button>
+      <button class="ctrl-btn" id="newBtn">NEW</button>
+    </div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
+

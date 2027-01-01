@@ -51,11 +51,9 @@ svg#stage {
 }
 
 .glass-panel {
-  background: rgba(12, 15, 24, 0.74);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(203, 213, 225, 0.22);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  background: rgba(12, 15, 24, 0.88);
+  border: 1px solid rgba(203, 213, 225, 0.24);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
 }
 
 .toggle-btn {
@@ -93,13 +91,15 @@ svg#stage {
   color: #e2e8f0;
   transform-origin: top right;
   opacity: 0;
+  visibility: hidden;
   transform: scale(0.95);
   pointer-events: none;
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
 }
 
 .settings-panel.open {
   opacity: 1;
+  visibility: visible;
   transform: scale(1);
   pointer-events: auto;
 }

@@ -1,0 +1,235 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #000000;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.hint {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(253, 186, 116, 0.68);
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+  text-align: center;
+  padding: 0 16px;
+}
+
+.glass-panel {
+  background: rgba(18, 10, 8, 0.88);
+  border: 1px solid rgba(249, 115, 22, 0.30);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.62);
+}
+
+.toggle-btn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  padding: 10px;
+  border-radius: 9999px;
+  color: #fdba74;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.toggle-btn:hover {
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.toggle-btn:active {
+  transform: scale(0.95);
+}
+
+.settings-panel {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 40;
+  width: 256px;
+  border-radius: 16px;
+  padding: 16px;
+  color: #fef3c7;
+  transform-origin: top right;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.95);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+}
+
+.settings-panel.open {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel-header span {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #fdba74;
+}
+
+.section {
+  margin-bottom: 14px;
+}
+
+.section-sm {
+  margin-bottom: 12px;
+}
+
+.section-label {
+  display: block;
+  font-size: 12px;
+  color: #d6d3d1;
+  margin-bottom: 8px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.theme-btn {
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-btn:hover {
+  opacity: 1;
+  transform: scale(1.05);
+}
+
+.theme-btn.active {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #120a08, 0 0 0 4px #fef3c7;
+}
+
+.slider-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.slider-label {
+  color: #d6d3d1;
+}
+
+.slider-val {
+  color: #fdba74;
+  font-weight: 600;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f97316;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.85);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.toggle-label {
+  font-size: 12px;
+  color: #e7e5e4;
+}
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  border-radius: 9999px;
+  border: none;
+  background: #44403c;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.switch.on {
+  background: #ea580c;
+}
+
+.switch-knob {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: translateX(3px);
+  transition: transform 0.2s ease;
+}
+
+.switch.on .switch-knob {
+  transform: translateX(19px);
+}

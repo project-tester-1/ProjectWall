@@ -54,8 +54,7 @@ canvas#c {
   flex-direction: column;
   gap: 7px;
   width: 220px;
-  background: rgba(10, 12, 18, 0.9);
-  backdrop-filter: blur(8px);
+  background: rgba(10, 12, 18, 0.94);
   border: 1px solid rgba(100, 116, 139, 0.45);
   border-radius: 10px;
   padding: 10px 12px;

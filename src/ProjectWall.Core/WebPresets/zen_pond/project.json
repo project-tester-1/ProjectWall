@@ -1,8 +1,12 @@
-{
-  "title": "Zen Koi Pond",
-  "description": "Articulated koi swimming beneath veined lily pads, lotus blossoms, riverbed caustics, water ripples, and pentatonic chimes.",
-  "type": "web",
-  "file": "index.html",
-  "preview": "preview.png",
-  "tags": ["Nature", "Relaxing", "Interactive"]
+﻿{
+    "title":  "Tranquil Koi Garden",
+    "description":  "Articulated koi swimming beneath veined lily pads, lotus blossoms, riverbed caustics, water ripples, and pentatonic chimes.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Nature",
+                 "Relaxing",
+                 "Interactive"
+             ]
 }

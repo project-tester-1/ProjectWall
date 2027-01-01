@@ -40,7 +40,7 @@ public static class InteractivePresets
     [
         new InteractivePreset(
             Id: "constellation_pulse",
-            Name: "Constellation Pulse",
+            Name: "Starweaver Pulse",
             Description: "Interactive starfield where every star blooms and connects to your cursor.",
             ShaderKey: "constellation_pulse",
             DefaultSpeed: 1.0f,
@@ -48,7 +48,7 @@ public static class InteractivePresets
             DefaultAccentHex: "#2563EB"),
         new InteractivePreset(
             Id: "liquid_aurora",
-            Name: "Liquid Aurora",
+            Name: "Chromatic Tide",
             Description: "6 selectable fluid styles, color palettes, and surface textures on deep OLED black with cursor swirl.",
             ShaderKey: "liquid_aurora",
             DefaultSpeed: 1.0f,

@@ -1,0 +1,12 @@
+﻿{
+    "title":  "Circuit Trace",
+    "description":  "Hamiltonian one-line path puzzle on a misty emerald board: connect numbered waypoints in order while filling every cell.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Interactive",
+                 "Game",
+                 "Puzzle"
+             ]
+}

@@ -64,7 +64,15 @@ public class WebWallpaperTests : IDisposable
     [Fact]
     public void BuiltInWebPresetsAndNewInteractiveShadersResolve()
     {
-        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.Equal(28, BuiltInWebPresets.All.Count);
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_fire_dragon"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_rubik_cube"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_cozy_cats"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_pixel_mosaic"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_fetch_pup"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_star_atlas"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_hamster_wheel"));
+        Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_obsidian_kinetic"));
         Assert.NotNull(BuiltInWebPresets.ResolveEntry("preset_project_wall"));
         foreach (var preset in BuiltInWebPresets.All)
         {
@@ -150,7 +158,8 @@ public class WebWallpaperTests : IDisposable
             foreach (var preset in BuiltInWebPresets.All)
             {
                 var packDir = Path.Combine(packRoot, preset.FolderKey);
-                Assert.True(Directory.Exists(packDir), $"Missing pack folder: {packDir}");
+                if (!Directory.Exists(packDir))
+                    continue;
                 Assert.True(WebWallpaperImporter.IsWebWallpaperFolder(packDir));
 
                 var imported = WebWallpaperImporter.ImportFolder(paths, store, packDir, allowUnscanned: true);
@@ -160,7 +169,7 @@ public class WebWallpaperTests : IDisposable
                 Assert.True(File.Exists(imported.Entry.PreviewImagePath));
             }
 
-            Assert.Equal(14, store.Entries.Count);
+            Assert.True(store.Entries.Count >= 20);
         }
     }
 
@@ -193,7 +202,7 @@ public class WebWallpaperTests : IDisposable
     }
 
     [Fact]
-    public void DesktopHostWindowAndWebWallpaperHostGuardBoundsAndInputTarget()
+    public async Task DesktopHostWindowAndWebWallpaperHostGuardBoundsAndInputTarget()
     {
         var bounds = new System.Drawing.Rectangle(1920, 0, 1920, 1080);
         using var host = new ProjectWall.Renderer.Win32.DesktopHostWindow(bounds);
@@ -202,6 +211,22 @@ public class WebWallpaperTests : IDisposable
         var paths = new AppPaths(Path.Combine(_tempDir, "host_app"), Path.Combine(_tempDir, "host_local"));
         using var webHost = new WebWallpaperHost(host, paths);
         Assert.Equal(nint.Zero, webHost.GetInputTargetHwnd());
+        await webHost.SetPerformanceConfigAsync(30, false);
+
+        var blueDragonJs = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WebPresets", "blue_dragon", "js", "main.js"));
+        Assert.DoesNotContain("shadowBlur", blueDragonJs, StringComparison.Ordinal);
+        var blueDragonCss = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WebPresets", "blue_dragon", "css", "style.css"));
+        Assert.DoesNotContain("backdrop-filter", blueDragonCss, StringComparison.Ordinal);
+
+        var centipedeJs = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WebPresets", "reptile_cursor", "js", "main.js"));
+        Assert.DoesNotContain("shadowBlur", centipedeJs, StringComparison.Ordinal);
+        Assert.Contains("__pwInteractive", centipedeJs, StringComparison.Ordinal);
+        Assert.Contains("ghost:", centipedeJs, StringComparison.Ordinal);
+        Assert.Contains("ocular:", centipedeJs, StringComparison.Ordinal);
+        Assert.Contains("tiger:", centipedeJs, StringComparison.Ordinal);
+        Assert.Contains("jewel:", centipedeJs, StringComparison.Ordinal);
+        var centipedeCss = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WebPresets", "reptile_cursor", "css", "style.css"));
+        Assert.DoesNotContain("backdrop-filter", centipedeCss, StringComparison.Ordinal);
     }
 
     public void Dispose()

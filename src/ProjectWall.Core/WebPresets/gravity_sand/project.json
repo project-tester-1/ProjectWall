@@ -1,8 +1,12 @@
-{
-  "title": "Gravity Sand Sandbox",
-  "description": "13-element cellular physics sandbox with sand, water, fire, lava, acid, plants, oil, gunpowder, ice, wood, stone, steam, and thermal reactions.",
-  "type": "web",
-  "file": "index.html",
-  "preview": "preview.png",
-  "tags": ["Interactive", "Physics", "Sandbox"]
+﻿{
+    "title":  "Elemental Sand Forge",
+    "description":  "13-element cellular physics sandbox with sand, water, fire, lava, acid, plants, oil, gunpowder, ice, wood, stone, steam, and thermal reactions.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Interactive",
+                 "Physics",
+                 "Sandbox"
+             ]
 }

@@ -82,11 +82,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(0, 0, 0, 0.28);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: rgba(255, 255, 255, 0.48);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: rgba(9, 12, 18, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.54);
       cursor: pointer;
       transition: all 0.3s ease;
     }
@@ -110,12 +108,10 @@
       border-radius: 12px;
       font-size: 12px;
       color: #e2e8f0;
-      background: rgba(9, 12, 18, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
+      background: rgba(9, 12, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.25s ease;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -308,7 +304,7 @@
 
       let width = window.innerWidth;
       let height = window.innerHeight;
-      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
       const MOODS = {
         ink: {
@@ -456,14 +452,53 @@
         });
       }
 
+      const mistSprites = {};
+      const snowSprites = {};
+      function buildMoodSprites(moodKey) {
+        const mood = MOODS[moodKey];
+        const mCanvas = document.createElement('canvas');
+        mCanvas.width = 128;
+        mCanvas.height = 128;
+        const mCtx = mCanvas.getContext('2d');
+        const t = mood.mistTint;
+        const mg = mCtx.createRadialGradient(64, 64, 3, 64, 64, 64);
+        mg.addColorStop(0, `rgba(${t[0]}, ${t[1]}, ${t[2]}, 1)`);
+        mg.addColorStop(0.55, `rgba(${t[0]}, ${t[1]}, ${t[2]}, 0.42)`);
+        mg.addColorStop(1, `rgba(${t[0]}, ${t[1]}, ${t[2]}, 0)`);
+        mCtx.fillStyle = mg;
+        mCtx.fillRect(0, 0, 128, 128);
+        mistSprites[moodKey] = mCanvas;
+
+        const sCanvas = document.createElement('canvas');
+        sCanvas.width = 32;
+        sCanvas.height = 32;
+        const sCtx = sCanvas.getContext('2d');
+        const sc = mood.snowTint;
+        const sg = sCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        sg.addColorStop(0, `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, 1)`);
+        sg.addColorStop(1, `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, 0)`);
+        sCtx.fillStyle = sg;
+        sCtx.fillRect(0, 0, 32, 32);
+        snowSprites[moodKey] = sCanvas;
+      }
+      Object.keys(MOODS).forEach(buildMoodSprites);
+
+      let cachedVigGrad = null;
+
       function resize() {
         width = Math.max(1, window.innerWidth);
         height = Math.max(1, window.innerHeight);
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        dpr = Math.min(window.devicePixelRatio || 1, 1.25);
         canvas.width = Math.floor(width * dpr);
         canvas.height = Math.floor(height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+        cachedVigGrad = ctx.createRadialGradient(
+          width * 0.5, height * 0.5, Math.min(width, height) * 0.32,
+          width * 0.5, height * 0.5, Math.max(width, height) * 0.78
+        );
+        cachedVigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        cachedVigGrad.addColorStop(1, 'rgba(2, 4, 8, 0.62)');
       }
       window.addEventListener('resize', resize);
       resize();
@@ -552,7 +587,8 @@
         }
       }
 
-      function drawMistLayer(layerIdx, tint, offsetX, offsetY) {
+      function drawMistLayer(layerIdx, offsetX, offsetY) {
+        const sprite = mistSprites[state.moodKey];
         for (let i = 0; i < mistBanks.length; i++) {
           const m = mistBanks[i];
           if (m.layer !== layerIdx) continue;
@@ -560,21 +596,10 @@
           const cy = m.y * height + offsetY;
           const rx = m.rx * width;
           const ry = m.ry * height;
-
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.scale(1, ry / rx);
-          const grad = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
-          const a0 = Math.min(0.45, m.alpha * state.intensityMul);
-          grad.addColorStop(0, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${a0})`);
-          grad.addColorStop(0.55, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${a0 * 0.42})`);
-          grad.addColorStop(1, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, 0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(0, 0, rx, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          ctx.globalAlpha = Math.min(0.45, m.alpha * state.intensityMul);
+          ctx.drawImage(sprite, cx - rx, cy - ry, rx * 2, ry * 2);
         }
+        ctx.globalAlpha = 1;
       }
 
       function drawPineTree(baseX, baseY, scale, sway, darkColor, rimColor) {
@@ -792,13 +817,13 @@
         }
 
         drawRidge(ridgeFar, mood.mtnFar, -state.smoothMouseX * 10, -state.smoothMouseY * 5, null);
-        drawMistLayer(0, mood.mistTint, -state.smoothMouseX * 14, -state.smoothMouseY * 6);
+        drawMistLayer(0, -state.smoothMouseX * 14, -state.smoothMouseY * 6);
 
         drawRidge(ridgeMid1, mood.mtnMid1, -state.smoothMouseX * 18, -state.smoothMouseY * 8, null);
-        drawMistLayer(1, mood.mistTint, -state.smoothMouseX * 22, -state.smoothMouseY * 10);
+        drawMistLayer(1, -state.smoothMouseX * 22, -state.smoothMouseY * 10);
 
         drawRidge(ridgeMid2, mood.mtnMid2, -state.smoothMouseX * 28, -state.smoothMouseY * 12, 'rgba(200,220,240,0.08)');
-        drawMistLayer(2, mood.mistTint, -state.smoothMouseX * 32, -state.smoothMouseY * 14);
+        drawMistLayer(2, -state.smoothMouseX * 32, -state.smoothMouseY * 14);
 
         const peakOffX = -state.smoothMouseX * 38;
         const peakOffY = -state.smoothMouseY * 16;
@@ -843,6 +868,7 @@
 
         const activeCount = Math.min(MAX_SNOW, Math.floor(130 * state.snowDensity));
         const sc = mood.snowTint;
+        const snowSprite = snowSprites[state.moodKey];
         for (let i = 0; i < activeCount; i++) {
           const f = snowflakes[i];
           f.y += f.speedY * (0.85 + windTotal * 0.15) * dt;
@@ -856,34 +882,28 @@
           const fy = f.y * height - state.smoothMouseY * (parallaxMult * 0.45);
 
           if (f.layer === 2) {
-            const grad = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.r * 1.8);
-            grad.addColorStop(0, `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, ${f.alpha})`);
-            grad.addColorStop(1, `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, 0)`);
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(fx, fy, f.r * 1.8, 0, Math.PI * 2);
-            ctx.fill();
+            const dR = f.r * 1.8;
+            ctx.globalAlpha = f.alpha;
+            ctx.drawImage(snowSprite, fx - dR, fy - dR, dR * 2, dR * 2);
           } else {
-            ctx.fillStyle = `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, ${f.alpha})`;
+            ctx.globalAlpha = f.alpha;
+            ctx.fillStyle = `rgb(${sc[0]}, ${sc[1]}, ${sc[2]})`;
             ctx.beginPath();
             ctx.arc(fx, fy, f.r, 0, Math.PI * 2);
             ctx.fill();
           }
         }
+        ctx.globalAlpha = 1;
 
         if (grainPattern) {
           ctx.fillStyle = grainPattern;
           ctx.fillRect(0, 0, width, height);
         }
 
-        const vigGrad = ctx.createRadialGradient(
-          width * 0.5, height * 0.5, Math.min(width, height) * 0.32,
-          width * 0.5, height * 0.5, Math.max(width, height) * 0.78
-        );
-        vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vigGrad.addColorStop(1, 'rgba(2, 4, 8, 0.62)');
-        ctx.fillStyle = vigGrad;
-        ctx.fillRect(0, 0, width, height);
+        if (cachedVigGrad) {
+          ctx.fillStyle = cachedVigGrad;
+          ctx.fillRect(0, 0, width, height);
+        }
       }
 
       requestAnimationFrame(animate);

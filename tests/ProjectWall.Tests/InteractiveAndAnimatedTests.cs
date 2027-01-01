@@ -145,13 +145,27 @@ public class InteractiveAndAnimatedTests : IDisposable
         Assert.NotNull(InteractivePresets.FindById("constellation_pulse"));
         Assert.Equal("Toward the Horizon", InteractivePresets.FindById("cyber_horizon")?.Name);
 
-        Assert.Equal(14, BuiltInWebPresets.All.Count);
+        Assert.Equal(28, BuiltInWebPresets.All.Count);
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_fire_dragon");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_rubik_cube");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_cozy_cats");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_pixel_mosaic");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_fetch_pup");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_star_atlas");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_hamster_wheel");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_obsidian_kinetic");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_project_wall");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_orbital_garden");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_origami_mesh");
         Assert.DoesNotContain(BuiltInWebPresets.All, p => p.Id == "preset_synth_pad");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_grand_piano");
         Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_void_invaders");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_domino_run");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_one_line");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_snake_arcade");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_rink_hockey");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_bottle_toss");
+        Assert.Contains(BuiltInWebPresets.All, p => p.Id == "preset_table_rally");
     }
 
     [Fact]

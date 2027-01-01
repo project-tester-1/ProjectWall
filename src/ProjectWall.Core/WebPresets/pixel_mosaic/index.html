@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pixel Mosaic Studio</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="boardCanvas"></canvas>
+
+  <div id="dockWrap" class="dock-wrap">
+    <div class="dock-bar">
+      <button data-tool="draw" class="tool-btn active" type="button">Draw</button>
+      <button data-tool="erase" class="tool-btn" type="button">Erase</button>
+      <button data-tool="fill" class="tool-btn" type="button">Fill</button>
+      <button data-tool="pick" class="tool-btn" type="button">Pick</button>
+      <button id="mirrorBtn" class="tool-btn" type="button" title="Mirror Horizontally">Mirror</button>
+      <div class="dock-sep"></div>
+      <div class="swatch-row" id="swatchRow"></div>
+      <input id="customColor" class="color-pick" type="color" value="#38bdf8" title="Custom Color">
+      <div class="dock-sep"></div>
+      <button id="undoBtn" class="tool-btn" type="button">Undo</button>
+      <button id="clearBtn" class="tool-btn" type="button">Clear</button>
+      <button id="saveBtn" class="tool-btn save-btn" type="button">Save &amp; Hide Grid</button>
+    </div>
+  </div>
+
+  <button id="editPill" class="edit-pill" type="button">Edit Mosaic</button>
+
+  <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Mosaic Controls" class="glass-panel toggle-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  </button>
+
+  <div id="settingsPanel" class="glass-panel settings-panel">
+    <div class="panel-header">
+      <span>Mosaic Studio</span>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Board Theme</label>
+      <div class="seg-grid" id="themeGrid">
+        <button data-theme="midnight" class="seg-btn active" type="button">Midnight</button>
+        <button data-theme="cream" class="seg-btn" type="button">Studio</button>
+        <button data-theme="neon" class="seg-btn" type="button">OLED</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Grid Resolution</label>
+      <div class="seg-grid" id="gridSizeGrid">
+        <button data-size="16" class="seg-btn" type="button">16×16</button>
+        <button data-size="24" class="seg-btn active" type="button">24×24</button>
+        <button data-size="32" class="seg-btn" type="button">32×32</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Starter Scenes</label>
+      <div class="seg-grid" id="templateGrid">
+        <button data-tpl="sunset" class="seg-btn active" type="button">Sunset</button>
+        <button data-tpl="rocket" class="seg-btn" type="button">Rocket</button>
+        <button data-tpl="gem" class="seg-btn" type="button">Crystal</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Board Size</span>
+        <span id="scaleValue" class="slider-val">1.00x</span>
+      </div>
+      <input type="range" id="scaleSlider" min="0.7" max="1.25" step="0.05" value="1.0">
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Show Grid Lines</span>
+      <button id="toggleGridBtn" class="switch on" type="button" aria-label="Toggle Grid Lines">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Sound FX</span>
+      <button id="toggleSfxBtn" class="switch on" type="button" aria-label="Toggle Sound FX">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

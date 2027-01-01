@@ -39,8 +39,9 @@ internal sealed class WhiteDragonState
         if (!_initialized)
             Reset();
 
+        var moveSpeed = speed * 0.5f;
         dt = Math.Clamp(dt, 0.001f, 0.1f);
-        _phase += dt * 4.2f * speed;
+        _phase += dt * 4.2f * moveSpeed;
         _flapPhase += dt * 5.2f * speed;
 
         _lightningTimer -= dt;
@@ -66,13 +67,13 @@ internal sealed class WhiteDragonState
         var head = _joints[0];
         var toTarget = target - head;
         var dist = toTarget.Length();
-        var followRate = Math.Clamp(dt * (3.8f + dist * 5.2f) * speed, 0.015f, 0.35f);
+        var followRate = Math.Clamp(dt * (3.8f + dist * 5.2f) * moveSpeed, 0.015f, 0.35f);
         if (dist > 0.002f)
         {
             var dir = toTarget / dist;
             var perp = new Vector2(-dir.Y, dir.X);
             var swim = perp * MathF.Sin(_phase * 0.85f) * Math.Min(0.016f, dist * 0.14f);
-            head += toTarget * followRate + swim * dt * 7f;
+            head += toTarget * followRate + swim * dt * 3.5f;
         }
         else
         {

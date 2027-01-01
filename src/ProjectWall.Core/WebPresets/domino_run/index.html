@@ -1,0 +1,38 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Domino Cascade</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="hud-top">
+    <div class="stat">FALLEN <span id="fallenVal">0</span>/<span id="totalVal">0</span></div>
+    <div class="sep"></div>
+    <div class="btn-group" id="patternGroup">
+      <button class="seg-btn active" data-p="serpentine">SNAKE</button>
+      <button class="seg-btn" data-p="spiral">SPIRAL</button>
+      <button class="seg-btn" data-p="ring">RING</button>
+      <button class="seg-btn" data-p="fork">FORK</button>
+      <button class="seg-btn" data-p="custom">CUSTOM</button>
+    </div>
+    <div class="sep"></div>
+    <button class="btn" id="lookBtn">LOOK: OBSIDIAN</button>
+    <button class="btn trigger" id="triggerBtn">PUSH</button>
+    <button class="btn" id="rebuildBtn">RESET</button>
+    <button class="btn auto" id="autoBtn">AUTO: ON</button>
+    <button class="btn" id="muteBtn">SFX: ON</button>
+  </div>
+
+  <div class="custom-bar" id="customBar" style="display:none;">
+    <span class="custom-tip">Click or drag anywhere to arrange your dominoes</span>
+    <button class="btn" id="undoAnchorBtn">UNDO</button>
+    <button class="btn" id="clearCustomBtn">CLEAR</button>
+  </div>
+
+  <canvas id="c"></canvas>
+  <script src="js/main.js"></script>
+</body>
+</html>
+

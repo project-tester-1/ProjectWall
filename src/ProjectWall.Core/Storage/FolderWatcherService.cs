@@ -7,7 +7,7 @@ public sealed class FolderWatcherService : IDisposable
 {
     private readonly AppPaths _paths;
     private readonly LibraryStore _store;
-    private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly List<(FileSystemWatcher Watcher, WatchedFolderConfig Config)> _watchers = [];
     private readonly Lock _lock = new();
     private bool _disposed;
 
@@ -21,32 +21,56 @@ public sealed class FolderWatcherService : IDisposable
 
     public void UpdateFolders(IEnumerable<string> folders)
     {
+        UpdateFolders(folders.Select(f => new WatchedFolderConfig
+        {
+            Path = f,
+            DisplayName = AppSettings.GetDefaultFolderDisplayName(f),
+            IncludeSubfolders = false,
+            AutoScan = true
+        }));
+    }
+
+    public void UpdateFolders(IEnumerable<WatchedFolderConfig> folders)
+    {
         lock (_lock)
         {
             ClearWatchers();
             if (_disposed)
                 return;
 
-            foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in folders)
             {
-                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                if (folder is null || !folder.AutoScan || string.IsNullOrWhiteSpace(folder.Path))
+                    continue;
+                if (!seen.Add(folder.Path) || !Directory.Exists(folder.Path))
                     continue;
 
-                var watcher = new FileSystemWatcher(folder)
+                var watcher = new FileSystemWatcher(folder.Path)
                 {
-                    IncludeSubdirectories = false,
+                    IncludeSubdirectories = folder.IncludeSubfolders,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastWrite,
                     EnableRaisingEvents = true
                 };
                 watcher.Created += OnFileChanged;
                 watcher.Renamed += OnFileChanged;
-                _watchers.Add(watcher);
+                _watchers.Add((watcher, folder));
             }
         }
     }
 
     private void OnFileChanged(object sender, FileSystemEventArgs e)
     {
+        string? folderDisplayName = null;
+        lock (_lock)
+        {
+            if (sender is FileSystemWatcher fsw)
+            {
+                var match = _watchers.FirstOrDefault(w => ReferenceEquals(w.Watcher, fsw));
+                folderDisplayName = match.Config?.DisplayName;
+            }
+        }
+
         _ = Task.Run(async () =>
         {
             try
@@ -58,7 +82,7 @@ public sealed class FolderWatcherService : IDisposable
                     return;
 
                 var allowUnscanned = AppSettings.Load(_paths).AllowUnscannedImports;
-                var result = WallpaperImporter.ImportFile(e.FullPath, _paths, _store, allowUnscannedImports: allowUnscanned);
+                var result = WallpaperImporter.ImportFile(e.FullPath, _paths, _store, folderName: folderDisplayName, allowUnscannedImports: allowUnscanned);
                 FileImported?.Invoke(result);
             }
             catch
@@ -108,7 +132,7 @@ public sealed class FolderWatcherService : IDisposable
 
     private void ClearWatchers()
     {
-        foreach (var w in _watchers)
+        foreach (var (w, _) in _watchers)
         {
             w.EnableRaisingEvents = false;
             w.Created -= OnFileChanged;

@@ -15,7 +15,7 @@ $patterns = @(
 
 $includeExt = @('.cs', '.csproj', '.props', '.sln', '.slnx', '.md', '.ps1', '.json', '.xaml', '.txt')
 $files = Get-ChildItem -Path $Root -Recurse -File | Where-Object {
-    $_.FullName -notmatch '\\(bin|obj|dist|\.git|\.vs|data|logs)\\' -and
+    $_.FullName -notmatch '\\(bin|obj|dist|\.git|\.vs|\.worktrees|data|logs)\\' -and
     ($includeExt -contains $_.Extension.ToLowerInvariant() -or $_.Name -in @('.gitignore', 'LICENSE'))
 }
 

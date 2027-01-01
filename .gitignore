@@ -5,6 +5,7 @@ out/
 publish/
 artifacts/
 dist/
+TestResults/
 *.zip
 
 # IDE & Editor

@@ -24,6 +24,8 @@ internal sealed class D3D11Presenter : IDisposable
     private int _targetHeight;
 
     public WallpaperFitMode FitMode { get; set; } = WallpaperFitMode.Fill;
+    public double OffsetX { get; set; }
+    public double OffsetY { get; set; }
     internal ID3D11Device Device => _device;
     internal ID3D11DeviceContext Context => _context;
     internal IDXGISwapChain1 SwapChain => _swapChain;
@@ -82,7 +84,7 @@ internal sealed class D3D11Presenter : IDisposable
         using var backBuffer = _swapChain.GetBuffer<ID3D11Texture2D>(0);
         _context.ClearRenderTargetView(_renderTargetView, new Color4(0, 0, 0, 1));
 
-        if (_frameWidth == _targetWidth && _frameHeight == _targetHeight && FitMode != WallpaperFitMode.Center)
+        if (_frameWidth == _targetWidth && _frameHeight == _targetHeight && FitMode != WallpaperFitMode.Center && Math.Abs(OffsetX) < 1e-3 && Math.Abs(OffsetY) < 1e-3)
         {
             _context.CopyResource(backBuffer, _stagingTexture!);
         }
@@ -122,7 +124,7 @@ internal sealed class D3D11Presenter : IDisposable
             using var inputView = _videoDevice.CreateVideoProcessorInputView(_stagingTexture, _vpEnum, inputDesc);
             using var outputView = _videoDevice.CreateVideoProcessorOutputView(backBuffer, _vpEnum, outputDesc);
 
-            var (srcRect, dstRect) = ComputeFitRects(_frameWidth, _frameHeight, _targetWidth, _targetHeight, FitMode);
+            var (srcRect, dstRect) = ComputeFitRects(_frameWidth, _frameHeight, _targetWidth, _targetHeight, FitMode, OffsetX, OffsetY);
             _videoContext.VideoProcessorSetStreamSourceRect(_videoProcessor, 0, true, new Vortice.RawRect(srcRect.Left, srcRect.Top, srcRect.Right, srcRect.Bottom));
             _videoContext.VideoProcessorSetStreamDestRect(_videoProcessor, 0, true, new Vortice.RawRect(dstRect.Left, dstRect.Top, dstRect.Right, dstRect.Bottom));
             _videoContext.VideoProcessorSetOutputTargetRect(_videoProcessor, true, new Vortice.RawRect(0, 0, _targetWidth, _targetHeight));
@@ -141,8 +143,11 @@ internal sealed class D3D11Presenter : IDisposable
         }
     }
 
-    internal static (Rectangle Src, Rectangle Dst) ComputeFitRects(int srcW, int srcH, int dstW, int dstH, WallpaperFitMode mode)
+    internal static (Rectangle Src, Rectangle Dst) ComputeFitRects(int srcW, int srcH, int dstW, int dstH, WallpaperFitMode mode, double offsetX = 0.0, double offsetY = 0.0)
     {
+        var ox = Math.Clamp(offsetX, -1.0, 1.0);
+        var oy = Math.Clamp(offsetY, -1.0, 1.0);
+
         switch (mode)
         {
             case WallpaperFitMode.Stretch:
@@ -151,30 +156,38 @@ internal sealed class D3D11Presenter : IDisposable
             case WallpaperFitMode.Center:
                 var cw = Math.Min(srcW, dstW);
                 var ch = Math.Min(srcH, dstH);
-                var sx = Math.Max(0, (srcW - cw) / 2);
-                var sy = Math.Max(0, (srcH - ch) / 2);
-                var dx = Math.Max(0, (dstW - cw) / 2);
-                var dy = Math.Max(0, (dstH - ch) / 2);
+                var maxSx = Math.Max(0, srcW - cw);
+                var maxSy = Math.Max(0, srcH - ch);
+                var maxDx = Math.Max(0, dstW - cw);
+                var maxDy = Math.Max(0, dstH - ch);
+                var sx = (int)Math.Round(maxSx * (0.5 + ox * 0.5));
+                var sy = (int)Math.Round(maxSy * (0.5 + oy * 0.5));
+                var dx = (int)Math.Round(maxDx * (0.5 + ox * 0.5));
+                var dy = (int)Math.Round(maxDy * (0.5 + oy * 0.5));
                 return (new Rectangle(sx, sy, cw, ch), new Rectangle(dx, dy, cw, ch));
 
             case WallpaperFitMode.Fit:
                 var fitScale = Math.Min((double)dstW / srcW, (double)dstH / srcH);
                 var fw = Math.Max(1, (int)Math.Round(srcW * fitScale));
                 var fh = Math.Max(1, (int)Math.Round(srcH * fitScale));
-                return (new Rectangle(0, 0, srcW, srcH), new Rectangle((dstW - fw) / 2, (dstH - fh) / 2, fw, fh));
+                var fdx = (int)Math.Round(Math.Max(0, dstW - fw) * (0.5 + ox * 0.5));
+                var fdy = (int)Math.Round(Math.Max(0, dstH - fh) * (0.5 + oy * 0.5));
+                return (new Rectangle(0, 0, srcW, srcH), new Rectangle(fdx, fdy, fw, fh));
 
-            default: // Fill: crop source to match target aspect ratio
+            default: // Fill / Span: crop source to match target aspect ratio with optional pan offset
                 var srcAspect = (double)srcW / srcH;
                 var dstAspect = (double)dstW / dstH;
                 if (srcAspect > dstAspect)
                 {
                     var cropW = Math.Max(1, (int)Math.Round(srcH * dstAspect));
-                    return (new Rectangle((srcW - cropW) / 2, 0, cropW, srcH), new Rectangle(0, 0, dstW, dstH));
+                    var panX = (int)Math.Round(Math.Max(0, srcW - cropW) * (0.5 + ox * 0.5));
+                    return (new Rectangle(panX, 0, cropW, srcH), new Rectangle(0, 0, dstW, dstH));
                 }
                 else
                 {
                     var cropH = Math.Max(1, (int)Math.Round(srcW / dstAspect));
-                    return (new Rectangle(0, (srcH - cropH) / 2, srcW, cropH), new Rectangle(0, 0, dstW, dstH));
+                    var panY = (int)Math.Round(Math.Max(0, srcH - cropH) * (0.5 + oy * 0.5));
+                    return (new Rectangle(0, panY, srcW, cropH), new Rectangle(0, 0, dstW, dstH));
                 }
         }
     }

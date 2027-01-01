@@ -32,6 +32,7 @@ public static class DesktopWallpaperCom
                 WallpaperFitMode.Center => DesktopWallpaperPosition.Center,
                 WallpaperFitMode.Stretch => DesktopWallpaperPosition.Stretch,
                 WallpaperFitMode.Fit => DesktopWallpaperPosition.Fit,
+                WallpaperFitMode.Span => DesktopWallpaperPosition.Span,
                 _ => DesktopWallpaperPosition.Fill
             };
             wallpaper.SetPosition(position);

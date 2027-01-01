@@ -1,0 +1,34 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emerald Serpent</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="hud-top">
+    <div class="stat">SCORE <span id="scoreVal">0</span></div>
+    <div class="stat">BEST <span id="bestVal">0</span></div>
+    <div class="stat">LEN <span id="lenVal">5</span></div>
+    <div class="sep"></div>
+    <div class="ctrl-group" id="ctrlGroup">
+      <button class="ctrl-mode active" data-m="auto">AUTO AI</button>
+      <button class="ctrl-mode" data-m="keyboard">KEYBOARD</button>
+      <button class="ctrl-mode" data-m="cursor">CURSOR</button>
+    </div>
+    <div class="sep"></div>
+    <div class="diff-group">
+      <button class="diff-btn" data-d="Easy">EASY</button>
+      <button class="diff-btn active" data-d="Normal">NORMAL</button>
+      <button class="diff-btn" data-d="Hard">HARD</button>
+    </div>
+    <button class="btn" id="muteBtn">SFX: ON</button>
+    <button class="btn" id="resetBtn">RESET</button>
+  </div>
+  <div class="key-hint" id="keyHint" style="display:none;">Arrow Keys or WASD to steer &bull; Space to pause &bull; R to reset</div>
+  <canvas id="c"></canvas>
+  <script src="js/main.js"></script>
+</body>
+</html>
+

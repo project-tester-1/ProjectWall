@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio Bottle Toss</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="hud-top">
+    <div class="stat">STREAK <span id="streakVal">0</span></div>
+    <div class="stat">BEST <span id="bestVal">0</span></div>
+    <div class="sep"></div>
+    <button class="btn auto" id="modeBtn">MODE: AUTO</button>
+    <button class="btn" id="bottleBtn">BOTTLE: SPRING</button>
+    <div class="water-ctrl">
+      <button class="step-btn" id="waterDownBtn" title="Less water">-</button>
+      <span class="water-lbl">WATER <b id="waterVal">35%</b></span>
+      <button class="step-btn" id="waterUpBtn" title="More water">+</button>
+    </div>
+    <button class="btn trigger" id="tossBtn">TOSS</button>
+    <button class="btn" id="muteBtn">SFX: ON</button>
+  </div>
+  <div class="hint-pill" id="hintPill">Swipe upward to flip &bull; Tap bottle to nudge &bull; Adjust WATER % to feel real balance physics</div>
+  <canvas id="c"></canvas>
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -9,10 +9,13 @@ namespace ProjectWall.UI;
 public partial class App : Application
 {
     private const int SwRestore = 9;
+    private const string AppUserModelId = "ProjectWall.UI.App";
     private Mutex? _instanceMutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        try { SetCurrentProcessExplicitAppUserModelID(AppUserModelId); } catch { }
+
         var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
         _instanceMutex = new Mutex(true, $@"Local\{AppDefaults.TemporaryName}.UI.{sid}", out var createdNew);
         if (!createdNew)
@@ -52,4 +55,7 @@ public partial class App : Application
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 }

@@ -1,0 +1,8 @@
+{
+  "title": "Rubik's Cube",
+  "description": "Interactive 3D chamfered-crystal twist cube with 2x2, 3x3, 4x4, and 5x5 sizes, direct face-slice dragging, auto-scramble/solve, and studio finishes.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["3D", "Interactive", "Puzzle"]
+}

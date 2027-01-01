@@ -1,8 +1,12 @@
-{
-  "title": "Holi Color Burst",
-  "description": "Billowing multi-color powder plumes on pure black or day backdrop with curl turbulence, cursor follow, idle bursts, and speed/size/saturation controls.",
-  "type": "web",
-  "file": "index.html",
-  "preview": "preview.png",
-  "tags": ["Abstract", "Particles", "Interactive"]
+﻿{
+    "title":  "Prismatic Powder Burst",
+    "description":  "Billowing multi-color powder plumes on pure black or day backdrop with curl turbulence, cursor follow, idle bursts, and speed/size/saturation controls.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Abstract",
+                 "Particles",
+                 "Interactive"
+             ]
 }

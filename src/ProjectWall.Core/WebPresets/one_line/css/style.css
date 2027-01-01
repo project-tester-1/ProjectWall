@@ -1,0 +1,189 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #070b18;
+  overflow: hidden;
+  font-family: 'Segoe UI', Consolas, sans-serif;
+  user-select: none;
+  color: #e2e8f0;
+}
+
+#bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hud-top {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 20;
+  background: rgba(10, 15, 32, 0.90);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  padding: 5px 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+.sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.diff-group {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.seg-btn {
+  background: rgba(15, 23, 42, 0.92);
+  color: #94a3b8;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seg-btn.active {
+  background: #4f46e5;
+  border-color: #818cf8;
+  color: #fff;
+}
+
+.pill-btn {
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pill-btn:hover {
+  border-color: #22d3ee;
+  color: #fff;
+}
+
+.pill-btn.active {
+  background: rgba(34, 211, 238, 0.20);
+  border-color: #22d3ee;
+  color: #67e8f9;
+}
+
+.game-shell {
+  position: fixed;
+  inset: 0;
+  padding-top: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.top-meta {
+  width: min(68vmin, 500px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+
+.streak-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22d3ee;
+}
+
+.lv-badge {
+  color: #e0e7ff;
+  background: rgba(49, 46, 129, 0.55);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.timer {
+  font-family: Consolas, 'Segoe UI', monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.04em;
+}
+
+.board-frame {
+  width: min(68vmin, 500px);
+  height: min(68vmin, 500px);
+  background: rgba(12, 18, 36, 0.92);
+  border: 1.5px solid rgba(56, 189, 248, 0.28);
+  border-radius: 18px;
+  padding: 14px;
+  box-sizing: border-box;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.62);
+  pointer-events: auto;
+}
+
+#board {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+.controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+  pointer-events: auto;
+}
+
+.ctrl-btn {
+  background: rgba(15, 23, 42, 0.94);
+  color: #cbd5e1;
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  border-radius: 8px;
+  padding: 6px 15px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.ctrl-btn:hover {
+  border-color: #22d3ee;
+  color: #fff;
+  background: rgba(30, 41, 59, 0.95);
+}

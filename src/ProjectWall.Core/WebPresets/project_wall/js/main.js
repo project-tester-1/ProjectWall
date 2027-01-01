@@ -183,7 +183,7 @@
   }
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.25, window.devicePixelRatio || 1);
     W = Math.max(1, window.innerWidth);
     H = Math.max(1, window.innerHeight);
     canvas.width = Math.max(1, Math.round(W * dpr));

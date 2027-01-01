@@ -1,8 +1,12 @@
-{
-  "title": "Autonomous Swarm Bugs",
-  "description": "10-segment neon trail robotic bugs on pure black that wander in electric cyan, repel in red, and swarm in neon green toward a held cursor.",
-  "type": "web",
-  "file": "index.html",
-  "preview": "preview.png",
-  "tags": ["Interactive", "Swarm", "Minimal"]
+﻿{
+    "title":  "Cyber Beetle Swarm",
+    "description":  "10-segment neon trail robotic bugs on pure black that wander in electric cyan, repel in red, and swarm in neon green toward a held cursor.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Interactive",
+                 "Swarm",
+                 "Minimal"
+             ]
 }

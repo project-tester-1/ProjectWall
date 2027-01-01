@@ -1,0 +1,8 @@
+{
+  "title": "Celestial Star Atlas",
+  "description": "Interactive 3D night sky sphere with 24 real constellations, spectral star rendering, hover mythology reveals, smooth camera fly-in, astrolabe grid, and 4 observatory lenses.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Space", "Astronomy", "Stars", "Interactive"]
+}

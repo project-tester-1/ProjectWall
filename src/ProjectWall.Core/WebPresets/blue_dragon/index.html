@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Interactive Lightning Dragon Wallpaper</title>
+  <title>Blue Lightning Dragon</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <canvas id="dragonCanvas"></canvas>
 
   <div id="hint" class="hint">
-    Move cursor to guide &bull; Click anywhere for lightning burst
+    Move cursor to guide &bull; Click anywhere for thunder strike
   </div>
 
   <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Dragon Controls" class="glass-panel toggle-btn">
@@ -22,16 +22,16 @@
 
   <div id="settingsPanel" class="glass-panel settings-panel">
     <div class="panel-header">
-      <span>Dragon Controls</span>
+      <span>Thunder Dragon</span>
     </div>
 
     <div class="section">
-      <label class="section-label">Energy Color</label>
+      <label class="section-label">Storm Palette</label>
       <div class="theme-grid">
-        <button data-theme="blue" class="theme-btn active" style="background:#38bdf8" title="Electric Blue"></button>
-        <button data-theme="purple" class="theme-btn" style="background:#c084fc" title="Cyber Purple"></button>
-        <button data-theme="emerald" class="theme-btn" style="background:#34d399" title="Emerald Storm"></button>
-        <button data-theme="crimson" class="theme-btn" style="background:#fb7185" title="Crimson Volt"></button>
+        <button data-theme="storm" class="theme-btn active" style="background:linear-gradient(135deg,#1d4ed8 55%,#a855f7 82%,#fde047 100%)" title="Storm 80-15-5 (Blue + Violet + Gold)"></button>
+        <button data-theme="cobalt" class="theme-btn" style="background:linear-gradient(135deg,#0284c7 55%,#38bdf8 82%,#f8fafc 100%)" title="Cobalt Arc"></button>
+        <button data-theme="violet" class="theme-btn" style="background:linear-gradient(135deg,#312e81 45%,#c084fc 80%,#fef08a 100%)" title="Violet Tempest"></button>
+        <button data-theme="abyss" class="theme-btn" style="background:linear-gradient(135deg,#0f172a 45%,#2563eb 78%,#facc15 100%)" title="Midnight Surge"></button>
       </div>
     </div>
 

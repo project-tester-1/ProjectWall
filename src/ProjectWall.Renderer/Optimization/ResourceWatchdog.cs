@@ -42,13 +42,15 @@ internal sealed partial class ResourceWatchdog : IDisposable
 
     public void Reset() => _evaluator.ResetRamStop();
 
+    public void UpdatePolicy(WatchdogPolicy policy) => _evaluator.UpdatePolicy(policy);
+
     private void OnTick(object? sender, EventArgs e)
     {
         if (_disposed)
             return;
 
         _currentProcess.Refresh();
-        var ramMb = _currentProcess.WorkingSet64 / (1024.0 * 1024.0);
+        var ramMb = SampleProcessTreeMemoryMb();
         var cpuPercent = SampleCpuPercent();
         var gpuPercent = SampleGpuPercent();
         _latestCpuPercent = cpuPercent;
@@ -280,17 +282,127 @@ internal sealed partial class ResourceWatchdog : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetProcessWorkingSetSize(IntPtr hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize);
 
-    public static void TrimProcessMemory()
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern unsafe bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern unsafe bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private unsafe struct PROCESSENTRY32W
     {
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        GC.WaitForPendingFinalizers();
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public nuint th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        public fixed char szExeFile[260];
+    }
+
+    private static List<int> GetProcessTreeIds(int rootPid)
+    {
+        var result = new List<int> { rootPid };
+        var children = new Dictionary<int, List<int>>();
+        var snap = CreateToolhelp32Snapshot(0x00000002, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
+            return result;
+
         try
         {
-            using var proc = Process.GetCurrentProcess();
-            SetProcessWorkingSetSize(proc.Handle, -1, -1);
+            unsafe
+            {
+                var entry = new PROCESSENTRY32W { dwSize = (uint)sizeof(PROCESSENTRY32W) };
+                if (Process32FirstW(snap, ref entry))
+                {
+                    do
+                    {
+                        var pid = (int)entry.th32ProcessID;
+                        var ppid = (int)entry.th32ParentProcessID;
+                        if (pid > 0 && ppid > 0 && pid != ppid)
+                        {
+                            if (!children.TryGetValue(ppid, out var list))
+                            {
+                                list = [];
+                                children[ppid] = list;
+                            }
+                            list.Add(pid);
+                        }
+                    } while (Process32NextW(snap, ref entry));
+                }
+            }
         }
-        catch
+        finally
         {
+            CloseHandle(snap);
+        }
+
+        var queue = new Queue<int>();
+        var visited = new HashSet<int> { rootPid };
+        queue.Enqueue(rootPid);
+        while (queue.Count > 0 && result.Count < 32)
+        {
+            var current = queue.Dequeue();
+            if (!children.TryGetValue(current, out var kids))
+                continue;
+
+            foreach (var kid in kids)
+            {
+                if (visited.Add(kid))
+                {
+                    result.Add(kid);
+                    queue.Enqueue(kid);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    public static double SampleProcessTreeMemoryMb()
+    {
+        var rootPid = Environment.ProcessId;
+        long totalBytes = 0;
+        foreach (var pid in GetProcessTreeIds(rootPid))
+        {
+            try
+            {
+                using var proc = Process.GetProcessById(pid);
+                totalBytes += Math.Min(proc.WorkingSet64, proc.PrivateMemorySize64);
+            }
+            catch
+            {
+            }
+        }
+
+        return totalBytes / (1024.0 * 1024.0);
+    }
+
+    public static void TrimProcessMemory()
+    {
+        GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
+        foreach (var pid in GetProcessTreeIds(Environment.ProcessId))
+        {
+            try
+            {
+                using var proc = Process.GetProcessById(pid);
+                SetProcessWorkingSetSize(proc.Handle, -1, -1);
+            }
+            catch
+            {
+            }
         }
     }
 }

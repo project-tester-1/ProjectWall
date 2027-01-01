@@ -1,8 +1,12 @@
-{
-  "title": "Silk Ribbon Studio",
-  "description": "Offline additive generative silk ribbon studio with 1-6x rotational symmetry, center mirror, spiral curl, dual-color blending, undo/redo, and auto-weave.",
-  "type": "web",
-  "file": "index.html",
-  "preview": "preview.png",
-  "tags": ["Art", "Interactive", "Abstract"]
+﻿{
+    "title":  "Symmetry Light Loom",
+    "description":  "Offline additive generative silk ribbon studio with 1-6x rotational symmetry, center mirror, spiral curl, dual-color blending, undo/redo, and auto-weave.",
+    "type":  "web",
+    "file":  "index.html",
+    "preview":  "preview.png",
+    "tags":  [
+                 "Art",
+                 "Interactive",
+                 "Abstract"
+             ]
 }

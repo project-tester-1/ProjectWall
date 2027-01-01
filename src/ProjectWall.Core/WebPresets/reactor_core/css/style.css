@@ -73,9 +73,8 @@ html, body {
   top: 14px;
   left: 16px;
   z-index: 20;
-  background: var(--panel);
+  background: rgba(8, 14, 24, 0.88);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
   padding: 7px 12px;
   pointer-events: none;
 }
@@ -126,9 +125,8 @@ html, body {
   z-index: 25;
   display: flex;
   gap: 4px;
-  background: var(--panel);
+  background: rgba(8, 14, 24, 0.88);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
   padding: 4px;
 }
 
@@ -164,9 +162,8 @@ html, body {
   width: 224px;
   max-height: calc(100vh - 180px);
   z-index: 22;
-  background: var(--panel);
+  background: rgba(8, 14, 24, 0.90);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
 }
@@ -239,9 +236,8 @@ html, body {
   bottom: 66px;
   width: 288px;
   z-index: 26;
-  background: rgba(8, 12, 18, 0.88);
+  background: rgba(8, 12, 18, 0.92);
   border: 1px solid var(--border-strong);
-  backdrop-filter: blur(10px);
   padding: 11px 12px;
 }
 
@@ -345,9 +341,8 @@ html, body {
   right: 274px;
   width: 292px;
   z-index: 30;
-  background: rgba(8, 12, 18, 0.92);
+  background: rgba(8, 12, 18, 0.94);
   border: 1px solid var(--border-strong);
-  backdrop-filter: blur(12px);
   padding: 12px;
 }
 
@@ -447,9 +442,8 @@ input[type="range"]::-webkit-slider-thumb {
   bottom: 66px;
   width: 248px;
   z-index: 20;
-  background: var(--panel);
+  background: rgba(8, 14, 24, 0.90);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -615,9 +609,8 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--panel);
+  background: rgba(8, 14, 24, 0.90);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
   padding: 4px 7px;
   max-width: calc(100vw - 24px);
   overflow-x: auto;

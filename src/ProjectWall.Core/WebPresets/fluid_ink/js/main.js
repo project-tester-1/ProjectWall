@@ -7,7 +7,7 @@
 
   let W = 1, H = 1, dpr = 1;
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.25, window.devicePixelRatio || 1);
     W = Math.max(1, window.innerWidth);
     H = Math.max(1, window.innerHeight);
     c.width = Math.max(1, Math.floor(W * dpr));

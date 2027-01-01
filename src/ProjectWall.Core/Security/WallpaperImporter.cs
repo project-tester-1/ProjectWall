@@ -24,7 +24,16 @@ public static class WallpaperImporter
 
         var pathCheck = WallpaperValidator.ValidateSourcePath(sourcePath);
         if (!pathCheck.IsValid)
+        {
+            ValidationHistoryStore.RecordEvent(
+                paths,
+                Path.GetFileName(sourcePath ?? string.Empty),
+                ValidationResultKind.Rejected,
+                null,
+                pathCheck.Reason,
+                string.Empty);
             return new ImportResult(false, pathCheck.Reason);
+        }
 
         var canonicalSource = Path.GetFullPath(sourcePath);
         var ext = Path.GetExtension(canonicalSource).ToLowerInvariant();
@@ -33,14 +42,34 @@ public static class WallpaperImporter
         try
         {
             if (!CopyToStagingWithLimit(canonicalSource, stagedPath, WallpaperValidator.DefaultMaxFileSizeBytes, out var fileSizeBytes, out var copyError))
+            {
+                ValidationHistoryStore.RecordEvent(
+                    paths,
+                    Path.GetFileName(canonicalSource),
+                    ValidationResultKind.Rejected,
+                    null,
+                    copyError,
+                    string.Empty,
+                    fileSizeBytes);
                 return new ImportResult(false, copyError);
+            }
 
             // All validation, hashing, scanning, and promotion operate strictly on the staged bytes.
+            var sha256 = ComputeSha256(stagedPath);
             var contentCheck = WallpaperValidator.ValidateFile(stagedPath, expectedExtensionOverride: ext);
             if (!contentCheck.IsValid)
+            {
+                ValidationHistoryStore.RecordEvent(
+                    paths,
+                    Path.GetFileName(canonicalSource),
+                    ValidationResultKind.Rejected,
+                    null,
+                    contentCheck.Reason,
+                    sha256,
+                    fileSizeBytes);
                 return new ImportResult(false, contentCheck.Reason);
+            }
 
-            var sha256 = ComputeSha256(stagedPath);
             if (store.ContainsSha256(sha256))
                 return new ImportResult(false, "Duplicate file already in library.", IsDuplicate: true);
 
@@ -53,11 +82,27 @@ public static class WallpaperImporter
                 var quarantinePath = Path.Combine(paths.QuarantineDir, $"{sha256}.quarantine");
                 File.Move(stagedPath, quarantinePath, overwrite: true);
                 EnforceQuarantineCap(paths.QuarantineDir);
+                ValidationHistoryStore.RecordEvent(
+                    paths,
+                    Path.GetFileName(canonicalSource),
+                    ValidationResultKind.Quarantined,
+                    scan.Outcome,
+                    scan.Message,
+                    sha256,
+                    fileSizeBytes);
                 return new ImportResult(false, $"Blocked and quarantined: {scan.Message}");
             }
 
             if (scan.Outcome == AvScanOutcome.ScannerUnavailable && !allowUnscannedImports)
             {
+                ValidationHistoryStore.RecordEvent(
+                    paths,
+                    Path.GetFileName(canonicalSource),
+                    ValidationResultKind.Rejected,
+                    scan.Outcome,
+                    scan.Message,
+                    sha256,
+                    fileSizeBytes);
                 return new ImportResult(false, $"Blocked: {scan.Message}");
             }
 
@@ -83,6 +128,14 @@ public static class WallpaperImporter
                 contentCheck.Kind);
 
             store.AddOrUpdate(entry);
+            ValidationHistoryStore.RecordEvent(
+                paths,
+                entry.DisplayName,
+                ValidationResultKind.Clean,
+                scan.Outcome,
+                scan.Message,
+                sha256,
+                fileSizeBytes);
             return new ImportResult(true, scan.Message, entry);
         }
         finally

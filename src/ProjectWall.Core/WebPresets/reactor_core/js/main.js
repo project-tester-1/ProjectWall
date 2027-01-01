@@ -162,10 +162,32 @@
   };
 
   const stageWrap = document.getElementById('stageWrap');
-  const glCanvas = document.getElementById('glCanvas');
+  let glCanvas = document.getElementById('glCanvas');
   const overlayCanvas = document.getElementById('overlayCanvas');
   const octx = overlayCanvas.getContext('2d');
-  const gl = glCanvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  const GL_CONTEXT_CANDIDATES = [
+    { antialias: true, alpha: false, powerPreference: 'high-performance' },
+    { antialias: true, alpha: false },
+    { antialias: false, alpha: false },
+    { antialias: false, alpha: false, failIfMajorPerformanceCaveat: false }
+  ];
+  let gl = null;
+  let glLost = false;
+  let glLostAt = 0;
+  let lastRecoverAttempt = 0;
+
+  function tryCreateWebGL2(canvas) {
+    if (!canvas) return null;
+    for (const opts of GL_CONTEXT_CANDIDATES) {
+      try {
+        const ctx = canvas.getContext('webgl2', opts);
+        if (ctx && !ctx.isContextLost()) return ctx;
+      } catch {}
+    }
+    return null;
+  }
+
+  gl = tryCreateWebGL2(glCanvas);
 
   const railEl = document.getElementById('rail');
   const cfgPanel = document.getElementById('cfgPanel');
@@ -382,6 +404,7 @@
 
   uniform sampler2D uEnvTex;
   uniform sampler2DShadow uShadowMap;
+  uniform float uUseShadow;
   uniform vec3 uCamPos;
   uniform vec3 uAlbedo;
   uniform float uMetallic;
@@ -408,6 +431,7 @@
   }
 
   float sampleShadow() {
+    if (uUseShadow < 0.5) return 1.0;
     vec3 proj = vShadowCoord.xyz / max(vShadowCoord.w, 0.0001);
     proj = proj * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
@@ -547,6 +571,7 @@
   in vec3 vWorldPos;
   in vec4 vShadowCoord;
   uniform sampler2DShadow uShadowMap;
+  uniform float uUseShadow;
   uniform vec3 uCamPos;
   uniform float uCorePulse;
   uniform float uCoreLightMix;
@@ -555,6 +580,7 @@
   out vec4 fragColor;
 
   float sampleShadow() {
+    if (uUseShadow < 0.5) return 1.0;
     vec3 proj = vShadowCoord.xyz / max(vShadowCoord.w, 0.0001);
     proj = proj * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
@@ -719,11 +745,11 @@
   // Fullscreen Post-Process Shaders (Bright extract, separable Gaussian blur, ACES composite)
   const QUAD_VS = `#version 300 es
   precision highp float;
+  layout(location = 0) in vec2 aPos;
   out vec2 vUv;
   void main() {
-    vec2 p = vec2((gl_VertexID & 1) << 2, (gl_VertexID & 2) << 1) - 1.0;
-    vUv = p * 0.5 + 0.5;
-    gl_Position = vec4(p, 0.0, 1.0);
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
   }`;
 
   const BRIGHT_FS = `#version 300 es
@@ -773,10 +799,11 @@
   // =========================================================================
   // 3. WEBGL2 INITIALIZATION, TEXTURES, BUFFERS & FBO PIPELINE
   // =========================================================================
-  let progShadow, progPbr, progFloor, progPlasma, progGlass, progBright, progBlur, progComp;
+  let progShadow = null, progPbr = null, progFloor = null, progPlasma = null;
+  let progGlass = null, progBright = null, progBlur = null, progComp = null;
   let uShadow = {}, uPbr = {}, uFloor = {}, uPlasma = {}, uGlass = {}, uBright = {}, uBlur = {}, uComp = {};
-  let envTex = null, floorVao = null, quadVao = null;
-  let shadowFbo = null, shadowTex = null;
+  let envTex = null, floorVao = null, floorBuf = null, quadVao = null, quadBuf = null;
+  let shadowFbo = null, shadowTex = null, hasShadowMap = false;
   let hdrFbo = null, hdrTex = null, hdrDepth = null, bloomFboA = null, bloomTexA = null, bloomFboB = null, bloomTexB = null;
   let useHdrPipeline = false;
   let fbW = 1, fbH = 1;
@@ -791,17 +818,55 @@
     return arr;
   }
 
+  function resetGlHandles() {
+    progShadow = progPbr = progFloor = progPlasma = null;
+    progGlass = progBright = progBlur = progComp = null;
+    uShadow = {}; uPbr = {}; uFloor = {}; uPlasma = {}; uGlass = {}; uBright = {}; uBlur = {}; uComp = {};
+    envTex = floorVao = floorBuf = quadVao = quadBuf = null;
+    shadowFbo = shadowTex = null;
+    hasShadowMap = false;
+    hdrFbo = hdrTex = hdrDepth = bloomFboA = bloomTexA = bloomFboB = bloomTexB = null;
+    useHdrPipeline = false;
+    meshes.length = 0;
+    pistonMeshes.length = 0;
+  }
+
   function linkProgram(vsSrc, fsSrc, uniformNames) {
     const compile = (type, src) => {
       const s = gl.createShader(type);
+      if (!s) return null;
       gl.shaderSource(s, src);
       gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        gl.deleteShader(s);
+        return null;
+      }
       return s;
     };
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return null;
+    }
     const p = gl.createProgram();
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+    if (!p) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return null;
+    }
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
     gl.linkProgram(p);
+    gl.detachShader(p, vs);
+    gl.detachShader(p, fs);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      gl.deleteProgram(p);
+      return null;
+    }
     const locs = {};
     uniformNames.forEach((n) => { locs[n] = gl.getUniformLocation(p, n); });
     return { p, locs };
@@ -863,18 +928,26 @@
   }
 
   function setupRenderTargets(w, h) {
-    fbW = Math.max(64, w);
-    fbH = Math.max(64, h);
-    const extFloat = gl.getExtension('EXT_color_buffer_float');
-    const extFloatLin = gl.getExtension('OES_texture_float_linear');
-
-    if (hdrFbo) {
-      [hdrFbo, bloomFboA, bloomFboB].forEach(f => gl.deleteFramebuffer(f));
-      [hdrTex, bloomTexA, bloomTexB].forEach(t => gl.deleteTexture(t));
-      gl.deleteRenderbuffer(hdrDepth);
+    if (!gl || gl.isContextLost()) {
+      useHdrPipeline = false;
+      return;
     }
 
-    if (!extFloat || !extFloatLin) {
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+    const maxRb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
+    const maxDim = Math.max(64, Math.min(maxTex, maxRb));
+    fbW = clamp(Math.floor(w) || 64, 64, maxDim);
+    fbH = clamp(Math.floor(h) || 64, 64, maxDim);
+
+    [hdrFbo, bloomFboA, bloomFboB].forEach(f => { if (f) gl.deleteFramebuffer(f); });
+    [hdrTex, bloomTexA, bloomTexB].forEach(t => { if (t) gl.deleteTexture(t); });
+    if (hdrDepth) gl.deleteRenderbuffer(hdrDepth);
+    hdrFbo = bloomFboA = bloomFboB = null;
+    hdrTex = bloomTexA = bloomTexB = null;
+    hdrDepth = null;
+
+    const extFloat = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    if (!extFloat || !progBright || !progBlur || !progComp) {
       useHdrPipeline = false;
       return;
     }
@@ -899,6 +972,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, hdrFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, hdrTex, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, hdrDepth);
+    const hdrOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
 
     const bw = Math.max(32, Math.floor(fbW / 4));
     const bh = Math.max(32, Math.floor(fbH / 4));
@@ -906,40 +980,72 @@
     bloomFboA = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFboA);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTexA, 0);
+    const bloomAOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
 
     bloomTexB = mkColorTex(bw, bh);
     bloomFboB = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFboB);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTexB, 0);
+    const bloomBOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
 
-    useHdrPipeline =
-      gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hdrFbo);
-    useHdrPipeline = useHdrPipeline && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    useHdrPipeline = hdrOk && bloomAOk && bloomBOk;
+    if (!useHdrPipeline) {
+      [hdrFbo, bloomFboA, bloomFboB].forEach(f => { if (f) gl.deleteFramebuffer(f); });
+      [hdrTex, bloomTexA, bloomTexB].forEach(t => { if (t) gl.deleteTexture(t); });
+      if (hdrDepth) gl.deleteRenderbuffer(hdrDepth);
+      hdrFbo = bloomFboA = bloomFboB = null;
+      hdrTex = bloomTexA = bloomTexB = null;
+      hdrDepth = null;
+    }
   }
 
   function initWebGL() {
-    if (!gl || !Array.isArray(window.__TURBINE_MODEL)) return;
+    if (!gl || gl.isContextLost() || !Array.isArray(window.__TURBINE_MODEL) || window.__TURBINE_MODEL.length === 0) {
+      return false;
+    }
 
-    ({ p: progShadow, locs: uShadow } = linkProgram(SHADOW_VS, SHADOW_FS, ['uModel', 'uLightVP']));
-    ({ p: progPbr, locs: uPbr } = linkProgram(PBR_VS, PBR_FS, [
-      'uModel', 'uViewProj', 'uLightVP', 'uEnvTex', 'uShadowMap', 'uCamPos',
+    resetGlHandles();
+
+    const rShadow = linkProgram(SHADOW_VS, SHADOW_FS, ['uModel', 'uLightVP']);
+    const rPbr = linkProgram(PBR_VS, PBR_FS, [
+      'uModel', 'uViewProj', 'uLightVP', 'uEnvTex', 'uShadowMap', 'uUseShadow', 'uCamPos',
       'uAlbedo', 'uMetallic', 'uRoughness', 'uGrain', 'uEmissive', 'uFlowMode',
       'uCorePulse', 'uCoreLightMix', 'uStudioMix', 'uHighlight', 'uAlpha', 'uTime', 'uDirectTone'
-    ]));
-    ({ p: progFloor, locs: uFloor } = linkProgram(FLOOR_VS, FLOOR_FS, [
-      'uViewProj', 'uLightVP', 'uShadowMap', 'uCamPos', 'uCorePulse', 'uCoreLightMix', 'uStudioMix', 'uDirectTone'
-    ]));
-    ({ p: progPlasma, locs: uPlasma } = linkProgram(PLASMA_VS, PLASMA_FS, [
+    ]);
+    const rFloor = linkProgram(FLOOR_VS, FLOOR_FS, [
+      'uViewProj', 'uLightVP', 'uShadowMap', 'uUseShadow', 'uCamPos', 'uCorePulse', 'uCoreLightMix', 'uStudioMix', 'uDirectTone'
+    ]);
+    if (!rPbr || !rFloor) {
+      resetGlHandles();
+      return false;
+    }
+
+    if (rShadow) ({ p: progShadow, locs: uShadow } = rShadow);
+    ({ p: progPbr, locs: uPbr } = rPbr);
+    ({ p: progFloor, locs: uFloor } = rFloor);
+
+    const rPlasma = linkProgram(PLASMA_VS, PLASMA_FS, [
       'uModel', 'uViewProj', 'uCamPos', 'uTime', 'uCorePulse', 'uCoreLightMix', 'uDirectTone'
-    ]));
-    ({ p: progGlass, locs: uGlass } = linkProgram(PLASMA_VS, GLASS_FS, [
+    ]);
+    if (rPlasma) ({ p: progPlasma, locs: uPlasma } = rPlasma);
+
+    const rGlass = linkProgram(PLASMA_VS, GLASS_FS, [
       'uModel', 'uViewProj', 'uEnvTex', 'uCamPos', 'uCorePulse', 'uCoreLightMix', 'uStudioMix', 'uHighlight', 'uDirectTone'
-    ]));
-    ({ p: progBright, locs: uBright } = linkProgram(QUAD_VS, BRIGHT_FS, ['uSceneTex']));
-    ({ p: progBlur, locs: uBlur } = linkProgram(QUAD_VS, BLUR_FS, ['uTex', 'uDir']));
-    ({ p: progComp, locs: uComp } = linkProgram(QUAD_VS, COMPOSITE_FS, ['uSceneTex', 'uBloomTex']));
+    ]);
+    if (rGlass) ({ p: progGlass, locs: uGlass } = rGlass);
+
+    const rBright = linkProgram(QUAD_VS, BRIGHT_FS, ['uSceneTex']);
+    const rBlur = linkProgram(QUAD_VS, BLUR_FS, ['uTex', 'uDir']);
+    const rComp = linkProgram(QUAD_VS, COMPOSITE_FS, ['uSceneTex', 'uBloomTex']);
+    if (rBright && rBlur && rComp) {
+      ({ p: progBright, locs: uBright } = rBright);
+      ({ p: progBlur, locs: uBlur } = rBlur);
+      ({ p: progComp, locs: uComp } = rComp);
+    }
 
     envTex = createStudioEnvTexture();
 
@@ -957,6 +1063,10 @@
     shadowFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    hasShadowMap = Boolean(progShadow) && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     // Floor plane VAO (Z = -1.262)
@@ -966,83 +1076,159 @@
       -9, -9, -1.262,  9, -9, -1.262,  9, 9, -1.262,
       -9, -9, -1.262,  9,  9, -1.262, -9, 9, -1.262
     ]);
-    const fb = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, fb);
+    floorBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf);
     gl.bufferData(gl.ARRAY_BUFFER, fPos, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
 
+    // Fullscreen triangle VAO for post-process passes
     quadVao = gl.createVertexArray();
+    gl.bindVertexArray(quadVao);
+    quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     for (const part of window.__TURBINE_MODEL) {
-      const posBytes = b64ToBytes(part.posB64);
-      const nrmBytes = b64ToBytes(part.nrmB64);
-      const aoBytes = b64ToBytes(part.aoB64);
-      const uvBytes = b64ToBytes(part.uvB64);
-      const idxBytes = b64ToBytes(part.idxB64);
+      try {
+        const posBytes = b64ToBytes(part.posB64);
+        const nrmBytes = b64ToBytes(part.nrmB64);
+        const aoBytes = b64ToBytes(part.aoB64);
+        const uvBytes = b64ToBytes(part.uvB64);
+        const idxBytes = b64ToBytes(part.idxB64);
 
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
 
-      const posBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, posBytes, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        const posBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, posBytes, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
 
-      const nrmBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, nrmBytes, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.SHORT, true, 0, 0);
+        const nrmBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, nrmBytes, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.SHORT, true, 0, 0);
 
-      const aoBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, aoBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, aoBytes, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 0, 0);
+        const aoBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, aoBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, aoBytes, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 0, 0);
 
-      const uvBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, uvBytes, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(3);
-      gl.vertexAttribPointer(3, 2, gl.UNSIGNED_SHORT, true, 0, 0);
+        const uvBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, uvBytes, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 2, gl.UNSIGNED_SHORT, true, 0, 0);
 
-      const idxBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxBytes, gl.STATIC_DRAW);
+        const idxBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxBytes, gl.STATIC_DRAW);
 
-      // Retain typed views for exact ray-triangle component picking
-      const posArr = new Float32Array(posBytes.buffer, posBytes.byteOffset, posBytes.byteLength / 4);
-      const idxArr = part.u32
-        ? new Uint32Array(idxBytes.buffer, idxBytes.byteOffset, idxBytes.byteLength / 4)
-        : new Uint16Array(idxBytes.buffer, idxBytes.byteOffset, idxBytes.byteLength / 2);
+        // Retain typed views for exact ray-triangle component picking
+        const posArr = new Float32Array(posBytes.buffer, posBytes.byteOffset, posBytes.byteLength / 4);
+        const idxArr = part.u32
+          ? new Uint32Array(idxBytes.buffer, idxBytes.byteOffset, idxBytes.byteLength / 4)
+          : new Uint16Array(idxBytes.buffer, idxBytes.byteOffset, idxBytes.byteLength / 2);
 
-      const entry = {
-        vao,
-        comp: part.comp,
-        role: part.role,
-        matKey: part.mat,
-        mat: MAT_PARAMS[part.mat] || MAT_PARAMS.titanium_dark,
-        pivot: part.pivot || [0, 0, 0],
-        axis: part.axis || [1, 0, 0],
-        min: part.min,
-        max: part.max,
-        iCount: part.iCount,
-        idxType: part.u32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-        posArr,
-        idxArr,
-        modelMat: mat4Identity()
-      };
-      meshes.push(entry);
-      if (part.role === 'piston_rods') pistonMeshes.push(entry);
+        const entry = {
+          vao,
+          comp: part.comp,
+          role: part.role,
+          matKey: part.mat,
+          mat: MAT_PARAMS[part.mat] || MAT_PARAMS.titanium_dark,
+          pivot: part.pivot || [0, 0, 0],
+          axis: part.axis || [1, 0, 0],
+          min: part.min,
+          max: part.max,
+          iCount: part.iCount,
+          idxType: part.u32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+          posArr,
+          idxArr,
+          modelMat: mat4Identity()
+        };
+        meshes.push(entry);
+        if (part.role === 'piston_rods') pistonMeshes.push(entry);
+      } catch {}
     }
 
     gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
+
+    setupRenderTargets(glCanvas.width, glCanvas.height);
+    return meshes.length > 0 && !gl.isContextLost();
   }
+
+  function attachGlListeners(canvas) {
+    if (!canvas || canvas.__glListenersAttached) return;
+    canvas.__glListenersAttached = true;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      glLost = true;
+      glLostAt = performance.now();
+      syncStatusBadge();
+    }, false);
+    canvas.addEventListener('webglcontextrestored', () => {
+      glLost = false;
+      glLostAt = 0;
+      initWebGL();
+      resize();
+      syncStatusBadge();
+    }, false);
+  }
+
+  function recreateGlCanvas() {
+    if (!stageWrap) return false;
+    const replacement = document.createElement('canvas');
+    replacement.id = 'glCanvas';
+    if (glCanvas && glCanvas.parentNode === stageWrap) {
+      stageWrap.replaceChild(replacement, glCanvas);
+    } else {
+      stageWrap.insertBefore(replacement, overlayCanvas);
+    }
+    glCanvas = replacement;
+    glLost = false;
+    glLostAt = 0;
+    resetGlHandles();
+    gl = tryCreateWebGL2(glCanvas);
+    attachGlListeners(glCanvas);
+    if (gl) {
+      glCanvas.width = Math.max(1, Math.floor(viewW * dpr));
+      glCanvas.height = Math.max(1, Math.floor(viewH * dpr));
+      const ok = initWebGL();
+      resize();
+      syncStatusBadge();
+      return ok;
+    }
+    syncStatusBadge();
+    return false;
+  }
+
+  function checkAndRecoverWebGL(forceRecreate = false) {
+    if (gl && !gl.isContextLost() && !glLost && progPbr && meshes.length > 0) {
+      return true;
+    }
+    if (gl && !gl.isContextLost() && !glLost) {
+      if (initWebGL()) {
+        syncStatusBadge();
+        return true;
+      }
+    }
+    if (forceRecreate) {
+      return recreateGlCanvas();
+    }
+    return false;
+  }
+
+  attachGlListeners(glCanvas);
 
   // =========================================================================
   // 4. RAY-AABB + MÖLLER-TRUMBORE EXACT COMPONENT PICKING
@@ -1127,24 +1313,37 @@
   // =========================================================================
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
-  let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  let dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
   function resize() {
     viewW = Math.max(1, window.innerWidth);
     viewH = Math.max(1, window.innerHeight);
-    dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    glCanvas.width = Math.floor(viewW * dpr);
-    glCanvas.height = Math.floor(viewH * dpr);
-    overlayCanvas.width = Math.floor(viewW * dpr);
-    overlayCanvas.height = Math.floor(viewH * dpr);
+    dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    glCanvas.width = Math.max(1, Math.floor(viewW * dpr));
+    glCanvas.height = Math.max(1, Math.floor(viewH * dpr));
+    overlayCanvas.width = Math.max(1, Math.floor(viewW * dpr));
+    overlayCanvas.height = Math.max(1, Math.floor(viewH * dpr));
     octx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const sr = outputSpark.getBoundingClientRect();
     outputSpark.width = Math.max(16, Math.floor(sr.width * dpr));
     outputSpark.height = Math.max(12, Math.floor(sr.height * dpr));
-    if (gl) setupRenderTargets(glCanvas.width, glCanvas.height);
+    if (gl && !gl.isContextLost()) setupRenderTargets(glCanvas.width, glCanvas.height);
   }
   window.addEventListener('resize', resize);
+
+  window.__pwResumeCheck = function () {
+    const staleLost = glLost && (performance.now() - glLostAt > 600);
+    if (!gl || gl.isContextLost() || !progPbr || meshes.length === 0) {
+      checkAndRecoverWebGL(staleLost || !gl || gl.isContextLost());
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && window.__pwResumeCheck) {
+      window.__pwResumeCheck();
+    }
+  });
 
   // ProjectWall live sensor callback (stored cleanly; applied ONLY when user opts into Host Load Link)
   window.__pwTelemetry = function (cpu, gpu, ramPct) {
@@ -1307,8 +1506,73 @@
     rear:     ['exhaust_nozzle', 'hydraulics', 'turbine_stages']
   };
 
+  function drawFallbackSilhouette(vpMat) {
+    const parts = Array.isArray(window.__TURBINE_MODEL) ? window.__TURBINE_MODEL : null;
+    if (!parts || parts.length === 0) return;
+
+    octx.save();
+    for (const part of parts) {
+      if (part.role === 'cutaway_shell' && state.cutawaySpring > 0.75) continue;
+      const mn = part.min, mx = part.max;
+      if (!mn || !mx) continue;
+      const isCore = part.comp === 'reactor_core' || part.role === 'core_plasma';
+      octx.strokeStyle = isCore ? 'rgba(255, 154, 60, 0.55)' : 'rgba(120, 200, 255, 0.22)';
+      octx.lineWidth = isCore ? 1.25 : 0.75;
+
+      const sy = Math.abs(mn[1] + mx[1]) < 0.08 && Math.abs(mn[2] + mx[2]) < 0.08;
+      if (sy) {
+        const ry = (mx[1] - mn[1]) * 0.5;
+        const rz = (mx[2] - mn[2]) * 0.5;
+        if (ry > 0.04 && rz > 0.04) {
+          const rings = [mn[0], (mn[0] + mx[0]) * 0.5, mx[0]];
+          for (const x of rings) {
+            octx.beginPath();
+            let started = false;
+            for (let s = 0; s <= 16; s++) {
+              const a = (s / 16) * Math.PI * 2;
+              const pt = projectToScreen(vpMat, [x, Math.cos(a) * ry, Math.sin(a) * rz], viewW, viewH);
+              if (!pt) { started = false; continue; }
+              if (!started) { octx.moveTo(pt.x, pt.y); started = true; }
+              else octx.lineTo(pt.x, pt.y);
+            }
+            octx.stroke();
+          }
+          for (let q = 0; q < 4; q++) {
+            const a = q * (Math.PI * 0.5);
+            const p0 = projectToScreen(vpMat, [mn[0], Math.cos(a) * ry, Math.sin(a) * rz], viewW, viewH);
+            const p1 = projectToScreen(vpMat, [mx[0], Math.cos(a) * ry, Math.sin(a) * rz], viewW, viewH);
+            if (p0 && p1) {
+              octx.beginPath(); octx.moveTo(p0.x, p0.y); octx.lineTo(p1.x, p1.y); octx.stroke();
+            }
+          }
+          continue;
+        }
+      }
+
+      const corners = [
+        [mn[0], mn[1], mn[2]], [mx[0], mn[1], mn[2]],
+        [mx[0], mx[1], mn[2]], [mn[0], mx[1], mn[2]],
+        [mn[0], mn[1], mx[2]], [mx[0], mn[1], mx[2]],
+        [mx[0], mx[1], mx[2]], [mn[0], mx[1], mx[2]]
+      ].map(p => projectToScreen(vpMat, p, viewW, viewH));
+      if (corners.some(c => !c)) continue;
+
+      const edges = [
+        [0,1],[1,2],[2,3],[3,0],
+        [4,5],[5,6],[6,7],[7,4],
+        [0,4],[1,5],[2,6],[3,7]
+      ];
+      octx.beginPath();
+      for (const [a, b] of edges) {
+        octx.moveTo(corners[a].x, corners[a].y);
+        octx.lineTo(corners[b].x, corners[b].y);
+      }
+      octx.stroke();
+    }
+    octx.restore();
+  }
+
   function drawCallouts(vpMat) {
-    octx.clearRect(0, 0, viewW, viewH);
     calloutBoxes.length = 0;
     if (!state.showLabels) return;
 
@@ -1443,9 +1707,9 @@
 
     const minMs = 1000 / state.fpsCap;
     const rawDt = now - lastFrame;
-    if (rawDt < minMs - 1) return;
+    if (rawDt >= 0 && rawDt < minMs - 2.5) return;
 
-    const dt = Math.min(rawDt / 1000, 0.05);
+    const dt = Math.min(Math.max(0, rawDt) / 1000, 0.05);
     lastFrame = now;
     elapsed += dt;
 
@@ -1551,23 +1815,36 @@
     const lightProj = mat4Ortho(-3.3, 3.3, -2.8, 2.8, 0.5, 9.5);
     const lightVP = mat4Mul(lightProj, lightView);
 
-    if (gl && progPbr) {
-      // PASS 0: Shadow Map
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
-      gl.viewport(0, 0, 1024, 1024);
-      gl.colorMask(false, false, false, false);
-      gl.depthMask(true);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(progShadow);
-      gl.uniformMatrix4fv(uShadow.uLightVP, false, lightVP);
-      for (const m of meshes) {
-        if (m.role === 'core_glass' || m.role === 'core_plasma') continue;
-        if (m.role === 'cutaway_shell' && cutLift > 0.55) continue;
-        gl.uniformMatrix4fv(uShadow.uModel, false, m.modelMat);
-        gl.bindVertexArray(m.vao);
-        gl.drawElements(gl.TRIANGLES, m.iCount, m.idxType, 0);
+    const webglReady = Boolean(gl && !gl.isContextLost() && !glLost && progPbr && progFloor && meshes.length > 0);
+    if (!webglReady) {
+      const perfNow = performance.now();
+      const lostExpired = !gl || (gl.isContextLost() && (!glLostAt || perfNow - glLostAt > 2000));
+      const needsInitOnly = Boolean(gl && !gl.isContextLost() && !glLost && (!progPbr || meshes.length === 0));
+      if ((lostExpired || needsInitOnly) && perfNow - lastRecoverAttempt > 2500) {
+        lastRecoverAttempt = perfNow;
+        checkAndRecoverWebGL(lostExpired);
       }
-      gl.colorMask(true, true, true, true);
+    }
+
+    if (gl && !gl.isContextLost() && !glLost && progPbr && progFloor && meshes.length > 0) {
+      // PASS 0: Shadow Map
+      if (hasShadowMap && progShadow) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+        gl.viewport(0, 0, 1024, 1024);
+        gl.colorMask(false, false, false, false);
+        gl.depthMask(true);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(progShadow);
+        gl.uniformMatrix4fv(uShadow.uLightVP, false, lightVP);
+        for (const m of meshes) {
+          if (m.role === 'core_glass' || m.role === 'core_plasma') continue;
+          if (m.role === 'cutaway_shell' && cutLift > 0.55) continue;
+          gl.uniformMatrix4fv(uShadow.uModel, false, m.modelMat);
+          gl.bindVertexArray(m.vao);
+          gl.drawElements(gl.TRIANGLES, m.iCount, m.idxType, 0);
+        }
+        gl.colorMask(true, true, true, true);
+      }
 
       // PASS 1: HDR Scene (or direct screen fallback)
       const directTone = useHdrPipeline ? 0.0 : 1.0;
@@ -1583,6 +1860,7 @@
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.uniform1i(uFloor.uShadowMap, 1);
+      gl.uniform1f(uFloor.uUseShadow, hasShadowMap ? 1.0 : 0.0);
       gl.uniform3fv(uFloor.uCamPos, eye);
       gl.uniform1f(uFloor.uCorePulse, corePulse);
       gl.uniform1f(uFloor.uCoreLightMix, state.coreLightMix);
@@ -1601,6 +1879,7 @@
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.uniform1i(uPbr.uShadowMap, 1);
+      gl.uniform1f(uPbr.uUseShadow, hasShadowMap ? 1.0 : 0.0);
       gl.uniform3fv(uPbr.uCamPos, eye);
       gl.uniform1f(uPbr.uCorePulse, corePulse);
       gl.uniform1f(uPbr.uCoreLightMix, state.coreLightMix);
@@ -1652,7 +1931,7 @@
       }
 
       // 1D: Contained Plasma Core (Volumetric Soft Additive Pass)
-      if (state.coreLightMix > 0.01) {
+      if (state.coreLightMix > 0.01 && progPlasma) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.depthMask(false);
@@ -1674,31 +1953,33 @@
       }
 
       // 1E: Borosilicate Containment Glass Sleeve (Sorted Alpha Pass)
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.useProgram(progGlass);
-      gl.uniformMatrix4fv(uGlass.uViewProj, false, viewProj);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, envTex);
-      gl.uniform1i(uGlass.uEnvTex, 0);
-      gl.uniform3fv(uGlass.uCamPos, eye);
-      gl.uniform1f(uGlass.uCorePulse, corePulse);
-      gl.uniform1f(uGlass.uCoreLightMix, state.coreLightMix);
-      gl.uniform1f(uGlass.uStudioMix, state.studioLightMix);
-      gl.uniform1f(uGlass.uDirectTone, directTone);
-      for (const m of meshes) {
-        if (m.role !== 'core_glass') continue;
-        gl.uniformMatrix4fv(uGlass.uModel, false, m.modelMat);
-        gl.uniform1f(uGlass.uHighlight, m.comp === highlightComp ? 1.0 : 0.0);
-        gl.bindVertexArray(m.vao);
-        gl.drawElements(gl.TRIANGLES, m.iCount, m.idxType, 0);
+      if (progGlass) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.useProgram(progGlass);
+        gl.uniformMatrix4fv(uGlass.uViewProj, false, viewProj);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, envTex);
+        gl.uniform1i(uGlass.uEnvTex, 0);
+        gl.uniform3fv(uGlass.uCamPos, eye);
+        gl.uniform1f(uGlass.uCorePulse, corePulse);
+        gl.uniform1f(uGlass.uCoreLightMix, state.coreLightMix);
+        gl.uniform1f(uGlass.uStudioMix, state.studioLightMix);
+        gl.uniform1f(uGlass.uDirectTone, directTone);
+        for (const m of meshes) {
+          if (m.role !== 'core_glass') continue;
+          gl.uniformMatrix4fv(uGlass.uModel, false, m.modelMat);
+          gl.uniform1f(uGlass.uHighlight, m.comp === highlightComp ? 1.0 : 0.0);
+          gl.bindVertexArray(m.vao);
+          gl.drawElements(gl.TRIANGLES, m.iCount, m.idxType, 0);
+        }
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
       }
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
 
       // PASS 2: Selective Quarter-Res Bloom + ACES Composite
-      if (useHdrPipeline) {
+      if (useHdrPipeline && progBright && progBlur && progComp) {
         const bw = Math.max(32, Math.floor(fbW / 4));
         const bh = Math.max(32, Math.floor(fbH / 4));
         gl.disable(gl.DEPTH_TEST);
@@ -1748,6 +2029,10 @@
       gl.bindVertexArray(null);
     }
 
+    octx.clearRect(0, 0, viewW, viewH);
+    if (!webglReady) {
+      drawFallbackSilhouette(viewProj);
+    }
     drawCallouts(viewProj);
 
     fpsCount++;
@@ -1765,7 +2050,13 @@
     const dot = document.getElementById('statusDot');
     const txt = document.getElementById('statusText');
     dot.className = 'status-dot';
-    if (state.paused) {
+    if (glLost) {
+      dot.classList.add('amber');
+      txt.textContent = 'REACQUIRING GPU CONTEXT...';
+    } else if (!gl || !progPbr || meshes.length === 0) {
+      dot.classList.add('amber');
+      txt.textContent = '2D SCHEMATIC FALLBACK';
+    } else if (state.paused) {
       dot.classList.add('paused');
       txt.textContent = 'MECHANICAL ACTUATION PAUSED';
     } else if (state.cutaway) {

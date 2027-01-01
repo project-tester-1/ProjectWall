@@ -33,7 +33,6 @@ canvas#c {
   align-items: center;
   gap: 6px;
   background: rgba(10, 14, 24, 0.94);
-  backdrop-filter: blur(8px);
   border: 1px solid rgba(125, 211, 252, 0.42);
   border-radius: 10px;
   padding: 7px 10px;

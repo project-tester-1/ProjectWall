@@ -1,0 +1,8 @@
+{
+  "title": "Pixel Mosaic Studio",
+  "description": "Interactive beveled-tile pixel art board with 16x16, 24x24, and 32x32 grids, symmetry mirror, fill bucket, original starter scenes, and clean Display Mode.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Creative", "Pixel Art", "Minimal", "Interactive"]
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arctic Rink Clash</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="hud-top">
+    <div class="stat red">YOU <span id="p1Val">0</span></div>
+    <div class="stat blue">CPU <span id="p2Val">0</span></div>
+    <div class="sep"></div>
+    <button class="btn auto" id="modeBtn">MODE: AUTO AI</button>
+    <div class="diff-group">
+      <button class="diff-btn" data-d="Easy">EASY</button>
+      <button class="diff-btn active" data-d="Normal">NORMAL</button>
+      <button class="diff-btn" data-d="Hard">HARD</button>
+    </div>
+    <button class="btn" id="muteBtn">SFX: ON</button>
+    <button class="btn" id="resetBtn">RESET</button>
+  </div>
+  <canvas id="c"></canvas>
+  <script src="js/main.js"></script>
+</body>
+</html>

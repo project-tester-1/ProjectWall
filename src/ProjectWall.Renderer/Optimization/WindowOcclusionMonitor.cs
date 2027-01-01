@@ -13,8 +13,9 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
     private const uint DwmwaExtendedFrameBounds = 9;
     private const uint DwmwaCloaked = 14;
 
-    private readonly IntPtr _ownHostHwnd;
-    private readonly Rectangle _monitorBounds;
+    private readonly HashSet<IntPtr> _ownHostHwnds = [];
+    private readonly List<Rectangle> _monitorBounds = [];
+    private bool[] _monitorOccluded = [];
     private readonly WinEventDelegate _hookProc;
     private readonly IntPtr _foregroundHook;
     private readonly IntPtr _locationHook;
@@ -24,11 +25,14 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
 
     public bool IsOccluded { get; private set; }
     public event Action<bool>? OcclusionChanged;
+    public event Action? PerMonitorOcclusionChanged;
 
     public WindowOcclusionMonitor(IntPtr ownHostHwnd, Rectangle monitorBounds)
     {
-        _ownHostHwnd = ownHostHwnd;
-        _monitorBounds = monitorBounds;
+        if (ownHostHwnd != IntPtr.Zero)
+            _ownHostHwnds.Add(ownHostHwnd);
+        _monitorBounds.Add(monitorBounds);
+        _monitorOccluded = new bool[1];
         _hookProc = OnWinEvent;
         _locationDebounceTimer = new System.Windows.Forms.Timer { Interval = 200 };
         _locationDebounceTimer.Tick += (_, _) =>
@@ -44,22 +48,75 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
         EvaluateNow();
     }
 
+    public void UpdateMonitorTargets(IEnumerable<IntPtr> ownHwnds, IReadOnlyList<Rectangle> bounds)
+    {
+        _ownHostHwnds.Clear();
+        foreach (var h in ownHwnds)
+        {
+            if (h != IntPtr.Zero)
+                _ownHostHwnds.Add(h);
+        }
+
+        _monitorBounds.Clear();
+        _monitorBounds.AddRange(bounds);
+        _monitorOccluded = new bool[Math.Max(1, _monitorBounds.Count)];
+        EvaluateNow();
+    }
+
+    public bool IsMonitorOccluded(int monitorIndex)
+    {
+        if (_monitorOccluded.Length == 0)
+            return IsOccluded;
+
+        return monitorIndex >= 0 && monitorIndex < _monitorOccluded.Length
+            ? _monitorOccluded[monitorIndex]
+            : IsOccluded;
+    }
+
     public void EvaluateNow()
     {
-        if (_disposed)
+        if (_disposed || _monitorBounds.Count == 0)
             return;
 
-        var occluded = IsFullscreenNotificationState() || IsAnyWindowCoveringMonitor();
-        if (occluded != IsOccluded)
+        var fullscreen = IsFullscreenNotificationState();
+        var nextPerMonitor = new bool[_monitorBounds.Count];
+        if (fullscreen)
         {
-            IsOccluded = occluded;
-            OcclusionChanged?.Invoke(occluded);
+            Array.Fill(nextPerMonitor, true);
         }
+        else
+        {
+            EvaluateCoveringWindows(nextPerMonitor);
+        }
+
+        var perChanged = _monitorOccluded.Length != nextPerMonitor.Length;
+        if (!perChanged)
+        {
+            for (var i = 0; i < nextPerMonitor.Length; i++)
+            {
+                if (_monitorOccluded[i] != nextPerMonitor[i])
+                {
+                    perChanged = true;
+                    break;
+                }
+            }
+        }
+        _monitorOccluded = nextPerMonitor;
+
+        var allOccluded = nextPerMonitor.All(x => x);
+        if (allOccluded != IsOccluded)
+        {
+            IsOccluded = allOccluded;
+            OcclusionChanged?.Invoke(allOccluded);
+        }
+
+        if (perChanged)
+            PerMonitorOcclusionChanged?.Invoke();
     }
 
     private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
-        if (idObject != 0 || hwnd == IntPtr.Zero || hwnd == _ownHostHwnd || _disposed)
+        if (idObject != 0 || hwnd == IntPtr.Zero || _ownHostHwnds.Contains(hwnd) || _disposed)
             return;
 
         if (eventType == EventObjectLocationChange)
@@ -82,12 +139,12 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
         return state is 2 or 3 or 4;
     }
 
-    private bool IsAnyWindowCoveringMonitor()
+    private void EvaluateCoveringWindows(bool[] nextPerMonitor)
     {
-        var covered = false;
+        var remaining = nextPerMonitor.Length;
         EnumWindows((hwnd, _) =>
         {
-            if (hwnd == _ownHostHwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+            if (_ownHostHwnds.Contains(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd))
                 return true;
 
             var exStyle = GetWindowLong(hwnd, GwlExStyle);
@@ -111,24 +168,30 @@ internal sealed partial class WindowOcclusionMonitor : IDisposable
             if (winRect.Width <= 0 || winRect.Height <= 0)
                 return true;
 
-            var intersection = Rectangle.Intersect(winRect, _monitorBounds);
-            var monitorArea = (long)_monitorBounds.Width * _monitorBounds.Height;
-            var coveredArea = (long)intersection.Width * intersection.Height;
-
-            // Consider the monitor occluded when a maximized window covers the work area (>=85% of monitor)
-            // or a non-maximized/fullscreen window covers at least 95% of the monitor.
-            var isMaximizedOnMonitor = IsZoomed(hwnd) && coveredArea * 100 >= monitorArea * 85;
-            var isFullscreenCover = coveredArea * 100 >= monitorArea * 95;
-            if (monitorArea > 0 && (isMaximizedOnMonitor || isFullscreenCover))
+            var isZoomed = IsZoomed(hwnd);
+            for (var i = 0; i < _monitorBounds.Count; i++)
             {
-                covered = true;
-                return false;
+                if (nextPerMonitor[i])
+                    continue;
+
+                var mon = _monitorBounds[i];
+                var intersection = Rectangle.Intersect(winRect, mon);
+                var monitorArea = (long)mon.Width * mon.Height;
+                var coveredArea = (long)intersection.Width * intersection.Height;
+
+                var isMaximizedOnMonitor = isZoomed && coveredArea * 100 >= monitorArea * 85;
+                var isFullscreenCover = coveredArea * 100 >= monitorArea * 95;
+                if (monitorArea > 0 && (isMaximizedOnMonitor || isFullscreenCover))
+                {
+                    nextPerMonitor[i] = true;
+                    remaining--;
+                    if (remaining <= 0)
+                        return false;
+                }
             }
 
             return true;
         }, IntPtr.Zero);
-
-        return covered;
     }
 
     private static unsafe string GetClassNameSafe(IntPtr hwnd)

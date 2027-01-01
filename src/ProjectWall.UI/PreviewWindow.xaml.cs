@@ -58,7 +58,21 @@ public partial class PreviewWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape || e.Key == Key.BrowserBack)
+        {
             Close();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPreviewMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.XButton1)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
+        base.OnPreviewMouseUp(e);
     }
 }

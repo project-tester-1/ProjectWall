@@ -1,0 +1,8 @@
+{
+  "title": "Studio Bottle Toss",
+  "description": "Photorealistic bottle flip physics on a sunlit oak studio desk with sloshing water dynamics, cast shadows, and swipe/auto toss.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": ["Interactive", "Physics", "Game"]
+}

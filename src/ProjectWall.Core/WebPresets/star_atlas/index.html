@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Celestial Star Atlas</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="skyCanvas"></canvas>
+
+  <div class="top-hud">
+    <span class="hud-title">STAR ATLAS</span>
+    <span class="hud-sep"></span>
+    <span id="coordVal" class="hud-coords">RA 05h 35m &bull; DEC +08&deg;</span>
+    <span class="hud-sep"></span>
+    <button id="tourNextBtn" class="hud-btn" type="button">Explore Next</button>
+    <button id="resetViewBtn" class="hud-btn" type="button">Wide Sky</button>
+  </div>
+
+  <aside id="infoCard" class="info-card" aria-label="Constellation Details">
+    <div class="card-kicker-row">
+      <span id="cardAbbr" class="card-abbr">ORI</span>
+      <button id="cardCloseBtn" class="card-close" type="button" title="Close">&times;</button>
+    </div>
+    <h2 id="cardName" class="card-name">Orion</h2>
+    <div id="cardLatin" class="card-latin">Orionis</div>
+    <div id="cardTitle" class="card-title">THE HUNTER</div>
+
+    <div class="chart-box">
+      <canvas id="detailChart" width="296" height="150"></canvas>
+      <div class="chart-caption">DETAILED STAR CHART &bull; MAGNITUDE &amp; SPECTRAL SCALE</div>
+    </div>
+
+    <p id="cardLore" class="card-lore"></p>
+
+    <div class="facts-section">
+      <div class="facts-label">ASTRONOMY FACTS &amp; HIGHLIGHTS</div>
+      <ul id="cardFacts" class="facts-list"></ul>
+    </div>
+
+    <div class="card-meta">
+      <div class="meta-item">
+        <span>BEST SEEN</span>
+        <strong id="cardBest">January</strong>
+      </div>
+      <div class="meta-item">
+        <span>BRIGHTEST</span>
+        <strong id="cardBright">Rigel</strong>
+      </div>
+      <div class="meta-item">
+        <span>DISTANCE</span>
+        <strong id="cardDist">860 ly</strong>
+      </div>
+      <div class="meta-item">
+        <span>DEEP SKY</span>
+        <strong id="cardDso">M42 Nebula</strong>
+      </div>
+    </div>
+
+    <div class="card-actions">
+      <button id="cardPrevBtn" class="card-act-btn" type="button">&larr; Prev</button>
+      <button id="cardZoomBtn" class="card-act-btn" type="button">Wide View</button>
+      <button id="cardNextBtn" class="card-act-btn" type="button">Next &rarr;</button>
+    </div>
+  </aside>
+
+  <div id="hint" class="hint">
+    Drag to explore the night world &bull; Hover constellations &bull; Click any constellation for detailed chart &amp; facts
+  </div>
+
+  <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Observatory Controls" class="glass-panel toggle-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  </button>
+
+  <div id="settingsPanel" class="glass-panel settings-panel">
+    <div class="panel-header">
+      <span>Observatory</span>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Sky Atmosphere</label>
+      <div class="theme-grid" id="themeGrid">
+        <button data-theme="obsidian" class="theme-btn active" type="button" style="background:linear-gradient(135deg,#02040a 35%,#1e1b4b 75%,#93c5fd 100%)" title="Alpine Midnight"></button>
+        <button data-theme="astrolabe" class="theme-btn" type="button" style="background:linear-gradient(135deg,#061128 35%,#1d4ed8 75%,#fbbf24 100%)" title="Astronomer Dusk"></button>
+        <button data-theme="aurora" class="theme-btn" type="button" style="background:linear-gradient(135deg,#041418 35%,#0d9488 75%,#a7f3d0 100%)" title="Northern Aurora"></button>
+        <button data-theme="nebula" class="theme-btn" type="button" style="background:linear-gradient(135deg,#120512 35%,#9d174d 75%,#fda4af 100%)" title="Deep Galactic"></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Drift Speed</span>
+        <span id="speedValue" class="slider-val">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.0" max="2.5" step="0.1" value="1.0">
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Star Brightness</span>
+        <span id="brightValue" class="slider-val">1.0x</span>
+      </div>
+      <input type="range" id="brightSlider" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">World Horizon</span>
+      <button id="toggleHorizonBtn" class="switch on" type="button" aria-label="Toggle World Horizon">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">All Constellations</span>
+      <button id="toggleAllLinesBtn" class="switch on" type="button" aria-label="Toggle Constellation Lines">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Celestial Grid</span>
+      <button id="toggleGridBtn" class="switch on" type="button" aria-label="Toggle Celestial Grid">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Milky Way &amp; Meteors</span>
+      <button id="toggleMilkyBtn" class="switch on" type="button" aria-label="Toggle Milky Way and Meteors">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Ambient Chimes</span>
+      <button id="toggleSfxBtn" class="switch on" type="button" aria-label="Toggle Ambient Chimes">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

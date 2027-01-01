@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Cozy Cat Room</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="roomCanvas"></canvas>
+
+  <div id="hint" class="hint">
+    Guide the laser pointer &bull; Click to pounce or pet the kitty &bull; Rests when idle
+  </div>
+
+  <button id="toggleSettingsBtn" aria-label="Toggle Settings" title="Room &amp; Cat Controls" class="glass-panel toggle-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  </button>
+
+  <div id="settingsPanel" class="glass-panel settings-panel">
+    <div class="panel-header">
+      <span>Cat Studio</span>
+      <span id="moodBadge" class="mood-badge">PLAYFUL</span>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Room Preset</label>
+      <div class="preset-grid" id="roomGrid">
+        <button data-room="loft" class="preset-btn active" type="button">Sunlit Loft</button>
+        <button data-room="kyoto" class="preset-btn" type="button">Kyoto Rain</button>
+        <button data-room="attic" class="preset-btn" type="button">Star Attic</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Cat Companion</label>
+      <div class="preset-grid" id="catGrid">
+        <button data-cat="mochi" class="preset-btn active" type="button">Mochi</button>
+        <button data-cat="kuro" class="preset-btn" type="button">Kuro</button>
+        <button data-cat="yuzu" class="preset-btn" type="button">Yuzu</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="section-label">Pointer Color</label>
+      <div class="laser-grid" id="laserGrid">
+        <button data-laser="emerald" class="laser-btn active" type="button" style="background:#34d399" title="Mint Firefly"></button>
+        <button data-laser="crimson" class="laser-btn" type="button" style="background:#fb7185" title="Rose Laser"></button>
+        <button data-laser="amber" class="laser-btn" type="button" style="background:#fbbf24" title="Sunbeam Spark"></button>
+        <button data-laser="cyan" class="laser-btn" type="button" style="background:#38bdf8" title="Sky Firefly"></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Cat Size</span>
+        <span id="sizeValue" class="slider-val">1.00x</span>
+      </div>
+      <input type="range" id="sizeSlider" min="0.7" max="1.45" step="0.05" value="1.0">
+    </div>
+
+    <div class="section">
+      <div class="slider-row">
+        <span class="slider-label">Energy</span>
+        <span id="speedValue" class="slider-val">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.5" max="1.8" step="0.1" value="1.0">
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Laser Pointer</span>
+      <button id="toggleLaserBtn" class="switch on" type="button" aria-label="Toggle Laser Pointer">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">Purr &amp; Bell SFX</span>
+      <button id="toggleSfxBtn" class="switch on" type="button" aria-label="Toggle Sound FX">
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

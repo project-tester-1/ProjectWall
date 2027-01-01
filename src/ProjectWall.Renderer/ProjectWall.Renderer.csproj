@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>ProjectWall.Renderer</AssemblyName>
     <RootNamespace>ProjectWall.Renderer</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
